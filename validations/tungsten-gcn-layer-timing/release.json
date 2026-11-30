@@ -1,0 +1,31 @@
+{
+  "baseline_request": "tungsten-cora-all-pe-completion-c16r32-20261125-r001",
+  "baseline_commit": "aa24fe9560c52754618fb67ae8a25d7643ff9a6a",
+  "baseline_build_sha256": "776446c345c62732fb6498a49f936d1ee9832685b995e62e33a957331ee8dcca",
+  "files": {
+    "README.md": "9959b7ce1dfca84307f819b47f5d788c81582de062b156a3fae03e5121ad8866",
+    "appliance.py": "beb3e02875d9a482fea5b1aa16b0c3faee8d9f1822c5dec97a150e2391eb2376",
+    "build.json": "239b509685fcd347fe6b602e82dd52a493dfa21ca5f0c3fc00ec996ca1294877",
+    "bundle/out/out_port_map.json": "e4a311bc7f0f12ff52503703f4e233182c840339f765d01d49650022fe951d3e",
+    "bundle/out/program.elf": "f235a9c06047a7a2a99ab1bcf6449a8cdebc8f64ef0b1b70775521a61b909f2e",
+    "hardware/ranges.txt": "c24b8c0f096969b95c61cf4596cdb2649e39cb5984359d4f1914ca5f441fbabd",
+    "pilot/build.json": "40e5987342ed451e80eb1fd3b6523549a53480ef781aa2a7553f68df16eef92c",
+    "pilot/capture/capture.json": "c5248a9d0a6fcb0d28c82d2ee33cdc9786a9ebb58bf8afa3e252cca2d18bde58",
+    "pilot/capture/frame-1.npz": "6e0955e964de147239e942ef53512ed72be9e6695c7a8e61a8782051ce9fa7a4",
+    "pilot/capture/frame-2.npz": "157e87cf4dc6a31b87386dc7a85d09781c96a7df18ec60deeed44cd49f9045b8",
+    "pilot/capture/frame-3.npz": "634bc1391bdbc184463e885bd23e7eb378a3a561af4f5dd333cbb5e37f6f6a36",
+    "pilot/capture/frame-4.npz": "00d0034baeff5b50389d630e6d56cefb53885f3b05dd9faf7f02e84e4928d723",
+    "pilot/capture/frame-5.npz": "59f4f6edece71fcda70b6b11c6d1206df0fa1a9d04aa1773e90196160d281e81",
+    "pilot/capture/frame-6.npz": "382c0ea5f0bd708d6c7b28539b2ae7d93857cf42b309a57de00c59cb0a3a0ecc",
+    "pilot/capture/initial.npy": "fda6eaf8f4948279d3bfcfecf8f77a2ce3d68da2bc49e3709ceaa7b03dcff015",
+    "pilot/reference.npz": "d4ee8505e0db16a4986530624cc4f0652687a027052f7f190f5dbb732b345c86",
+    "reference.npz": "668991e0f619b54765adbfd1cbff83da9515963102f1b4fd6857b790d8348de7",
+    "simulator/ranges.txt": "1da0e8ef482e099d8f14449e50b27419631814466cedb632c1e8a6a9c9f76dae",
+    "src/bench.paint": "ade2962c90e5342b81ae59559e170c2b305f739a2f766a2c468b9abf807f5d19",
+    "src/gcn.w": "05e04b61ff6c923821e3fa7c601d346e7d03fb8b34e4984177748736b004b68f",
+    "tests/test_layers.py": "9312559e3840b4c7d36c817202d9f6573828d668229bee50ffa2e0bf47ca557d",
+    "validation.json": "7cbbaeb70ae01743da45c668fa8b8ffc37ddf16fd4b404b630e2a1291eb781d4",
+    "wire.py": "417614b1e0282614cb13e80b055134788388b97f5be4edb9b60b7c2c5eae79d4",
+    "worker.py": "fd4f76688f7677c998301ed259536a45e859e74a6fdc0037e55f7d93138ebd3e"
+  }
+}

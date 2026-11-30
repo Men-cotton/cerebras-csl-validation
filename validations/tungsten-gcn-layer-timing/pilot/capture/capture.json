@@ -1,0 +1,35 @@
+{
+  "role": "simulator",
+  "runtime_id": "a6223d65-4a0d-4f64-b0ee-0d42d84b2270",
+  "build_sha256": "40e5987342ed451e80eb1fd3b6523549a53480ef781aa2a7553f68df16eef92c",
+  "worker_sha256": "fd4f76688f7677c998301ed259536a45e859e74a6fdc0037e55f7d93138ebd3e",
+  "warmup": 1,
+  "repeats": 5,
+  "samples": [
+    {
+      "epoch": 1,
+      "max_total_cycles": 23866
+    },
+    {
+      "epoch": 2,
+      "max_total_cycles": 23866
+    },
+    {
+      "epoch": 3,
+      "max_total_cycles": 23866
+    },
+    {
+      "epoch": 4,
+      "max_total_cycles": 23866
+    },
+    {
+      "epoch": 5,
+      "max_total_cycles": 23866
+    },
+    {
+      "epoch": 6,
+      "max_total_cycles": 23866
+    }
+  ],
+  "stopped": true
+}

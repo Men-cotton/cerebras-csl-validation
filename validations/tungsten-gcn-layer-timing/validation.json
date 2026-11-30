@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "tungsten-gcn-layer-timing",
+  "description": "Measure both GCN layers on every PE of the resident 16x32 full-Cora Tungsten kernel.",
+  "entrypoints": [
+    "appliance.py"
+  ],
+  "tests": [
+    "tests"
+  ]
+}

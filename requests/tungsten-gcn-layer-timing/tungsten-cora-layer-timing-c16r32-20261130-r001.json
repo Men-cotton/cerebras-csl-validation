@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "tungsten-cora-layer-timing-c16r32-20261130-r001",
+  "description": "Measure both GCN layers on every PE of the resident 16x32 full-Cora Tungsten kernel.",
+  "steps": [
+    {
+      "name": "layer-cycles",
+      "kind": "appliance",
+      "script": "validations/tungsten-gcn-layer-timing/appliance.py",
+      "args": [
+        "run",
+        "--release-sha256",
+        "6e9206ea3a3edc98759d8b2ad9f4e6f3cc2257d98bd11bf8c8bc1eeeba66ef84",
+        "--output",
+        "{output}/layers"
+      ]
+    }
+  ]
+}
