@@ -1,0 +1,13 @@
+{
+  "e233_sha256": "4b9e1d7520bda1cde2b037bc387338ef8a5cbd48e9280e9a6acf3d50056cc7c3",
+  "bare_case": "cora-c16r32-t8-busy-link",
+  "case_sha256": "967eef86c905e6f9f9122f77c65bc738de7430763fc84f1e2f2a856d40dded66",
+  "inputs_sha256": "31f002e13b338138af478d003b5635d6af3f85711e991b24ba348eb7e915a9c2",
+  "nodes_sha256": "487a484b197bd6ecd50f6f5c667de31ddf905503af37d3f37e218d618f7c45da",
+  "fp64_sha256": "eb9e5dac12c2061417aea40c5b910c382cb56acb71096fb01c5c4d009bc914df",
+  "oracle_sha256": "baaa4cc5529b7d30fe8bdcc141d250b27eeba0f660bb1e97dbcdff0637c8bad2",
+  "scales": [
+    1.0,
+    2.0
+  ]
+}

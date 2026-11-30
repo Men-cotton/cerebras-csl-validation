@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "tungsten-cora-two-replicas-c16r32-20261130-r001",
+  "description": "Measure closed-loop concurrent resident full-Cora inference and audit independent FP64 logits on two 16x32 regions of one CS-3, with a one-active control on the same image.",
+  "steps": [
+    {
+      "name": "active-2",
+      "kind": "appliance",
+      "script": "validations/tungsten-cora-replicas/replica_appliance.py",
+      "args": [
+        "run",
+        "--release-sha256",
+        "5b768bb7c00d3606d67de613437fb8ddc6f00a19754b8b46cc6cc22bb6db664d",
+        "--active",
+        "2",
+        "--output",
+        "{output}/active-2"
+      ]
+    },
+    {
+      "name": "active-1",
+      "kind": "appliance",
+      "script": "validations/tungsten-cora-replicas/replica_appliance.py",
+      "args": [
+        "run",
+        "--release-sha256",
+        "5b768bb7c00d3606d67de613437fb8ddc6f00a19754b8b46cc6cc22bb6db664d",
+        "--active",
+        "1",
+        "--output",
+        "{output}/active-1"
+      ]
+    },
+    {
+      "name": "compare",
+      "kind": "host",
+      "script": "validations/tungsten-cora-replicas/replica_appliance.py",
+      "args": [
+        "compare",
+        "--release-sha256",
+        "5b768bb7c00d3606d67de613437fb8ddc6f00a19754b8b46cc6cc22bb6db664d",
+        "--output",
+        "{output}"
+      ]
+    }
+  ]
+}

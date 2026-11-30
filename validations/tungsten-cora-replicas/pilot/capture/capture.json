@@ -1,0 +1,84 @@
+{
+  "role": "simulator",
+  "active": 2,
+  "build_sha256": "37960927745411abf8862b52c443a61b89ff03dde1231e9ae9fddea5487bf6fe",
+  "worker_sha256": "6d3dcc073423f14c93974b2208dbb927b65995a12ddb2d7e81ed28fe95ea9ba6",
+  "initial": [
+    [
+      0,
+      32
+    ],
+    [
+      65536,
+      32
+    ]
+  ],
+  "samples": [
+    {
+      "replica": 0,
+      "epoch": 1,
+      "word": 1,
+      "contributors": 32,
+      "start_ns": 18767465992471,
+      "completed_ns": 18784656258838
+    },
+    {
+      "replica": 1,
+      "epoch": 1,
+      "word": 65537,
+      "contributors": 32,
+      "start_ns": 18767466376798,
+      "completed_ns": 18784667573057
+    },
+    {
+      "replica": 0,
+      "epoch": 2,
+      "word": 2,
+      "contributors": 32,
+      "start_ns": 18784668585112,
+      "completed_ns": 18800327885554
+    },
+    {
+      "replica": 1,
+      "epoch": 2,
+      "word": 65538,
+      "contributors": 32,
+      "start_ns": 18784668825874,
+      "completed_ns": 18800339835684
+    },
+    {
+      "replica": 0,
+      "epoch": 3,
+      "word": 3,
+      "contributors": 32,
+      "start_ns": 18800328268270,
+      "completed_ns": 18816597444725
+    },
+    {
+      "replica": 1,
+      "epoch": 3,
+      "word": 65539,
+      "contributors": 32,
+      "start_ns": 18800339926315,
+      "completed_ns": 18816641128800
+    },
+    {
+      "replica": 0,
+      "epoch": 4,
+      "word": 4,
+      "contributors": 32,
+      "start_ns": 18816597695235,
+      "completed_ns": 18835406378254
+    },
+    {
+      "replica": 1,
+      "epoch": 4,
+      "word": 65540,
+      "contributors": 32,
+      "start_ns": 18816641249735,
+      "completed_ns": 18835459242262
+    }
+  ],
+  "stopped": true,
+  "stage": "drained"
+}

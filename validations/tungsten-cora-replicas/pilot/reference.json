@@ -1,0 +1,13 @@
+{
+  "e233_sha256": "4b9e1d7520bda1cde2b037bc387338ef8a5cbd48e9280e9a6acf3d50056cc7c3",
+  "bare_case": "n256-c4r8-relu",
+  "case_sha256": "704e319e9f49f7e596962465beeb8c5e0065925af8d50520c6447e2a5d6bc1ec",
+  "inputs_sha256": "6128718f8691aa8f3d00fa98c7e4204bfad837250d687ca35d1ae0fdbf415246",
+  "nodes_sha256": "965a88c5006cff927926435e1d691a5cbb6a686f7cf69fa463e18e070bea2c96",
+  "fp64_sha256": "de00ff596f97624d731d1b7687c2b57ef920a3db39347cd4bd74fe893c6ad680",
+  "oracle_sha256": "baaa4cc5529b7d30fe8bdcc141d250b27eeba0f660bb1e97dbcdff0637c8bad2",
+  "scales": [
+    1.0,
+    2.0
+  ]
+}

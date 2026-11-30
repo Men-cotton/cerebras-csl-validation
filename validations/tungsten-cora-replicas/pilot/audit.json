@@ -1,0 +1,51 @@
+{
+  "role": "simulator",
+  "active": 2,
+  "warmup_per_replica": 1,
+  "wall_ns": 50790657150,
+  "peak_host_inflight": 2,
+  "completions_per_second": 0.11813196238592082,
+  "overall": {
+    "count": 6,
+    "mean_us": 16921227.45633333,
+    "p50_us": 16285189.469999999,
+    "p95_us": 18815665.15,
+    "p99_us": 18817527.051599998
+  },
+  "replicas": [
+    {
+      "count": 3,
+      "mean_us": 16912386.638666667,
+      "p50_us": 16269176.455,
+      "p95_us": 18554732.362600002,
+      "p99_us": 18757892.88772
+    },
+    {
+      "count": 3,
+      "mean_us": 16930068.274,
+      "p50_us": 16301202.485,
+      "p95_us": 18566313.5228,
+      "p99_us": 18767656.726159997
+    }
+  ],
+  "final_logits": [
+    {
+      "replica": 0,
+      "scale": 1.0,
+      "vertices": 256,
+      "validation_correct": 38,
+      "validation_count": 46,
+      "max_abs_error": 1.0940489758581862e-06,
+      "raw_sha256": "3f867d0ae30b0ae0b0ad8696bde096bddc63b2504fdf543be8371a4fc835af89"
+    },
+    {
+      "replica": 1,
+      "scale": 2.0,
+      "vertices": 256,
+      "validation_correct": 38,
+      "validation_count": 46,
+      "max_abs_error": 2.1880979517163723e-06,
+      "raw_sha256": "2012c08c1ba96fa493a9e95abe168f6eef4fd082c77b3e911c4460e5fa2c19ff"
+    }
+  ]
+}

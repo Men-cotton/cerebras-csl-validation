@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "tungsten-cora-replicas",
+  "description": "Measure closed-loop concurrent resident full-Cora inference and audit independent FP64 logits on two 16x32 regions of one CS-3, with a one-active control on the same image.",
+  "entrypoints": [
+    "replica_appliance.py"
+  ],
+  "tests": [
+    "tests"
+  ]
+}

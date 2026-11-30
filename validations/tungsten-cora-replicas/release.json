@@ -1,0 +1,29 @@
+{
+  "files": {
+    "README.md": "14ea8e5b5eed4f681b5fe929592ef43ba9bc172fc8e1e3f72eb7d76bf05c60ae",
+    "build.json": "d389d5da168a1ec2c53f90d1e9db6f7a70890a0223417395b8d7cfd853b09966",
+    "bundle/out/out_port_map.json": "9f078e8d6380e8e73af3dfd6f0c070c00ad7cce6357f6445e2d6a7143689c54e",
+    "bundle/out/program.elf": "5e04539166caeb26d3790fe0e5e38285cf5818b6c4732bb710041ccea1789cbf",
+    "fp64.npz": "eb9e5dac12c2061417aea40c5b910c382cb56acb71096fb01c5c4d009bc914df",
+    "pilot/audit.json": "987131aed24b64db4145a6c53262d290ab524644da446c2145892ea2c571b0c5",
+    "pilot/build.json": "37960927745411abf8862b52c443a61b89ff03dde1231e9ae9fddea5487bf6fe",
+    "pilot/capture/capture.json": "9da9ea7eccce5f9e6236483a20b39a56cb80be8c634c67bd4dc5be5829f653d5",
+    "pilot/capture/logits-0.npy": "3f867d0ae30b0ae0b0ad8696bde096bddc63b2504fdf543be8371a4fc835af89",
+    "pilot/capture/logits-1.npy": "2012c08c1ba96fa493a9e95abe168f6eef4fd082c77b3e911c4460e5fa2c19ff",
+    "pilot/fp64.npz": "de00ff596f97624d731d1b7687c2b57ef920a3db39347cd4bd74fe893c6ad680",
+    "pilot/negative/negative.py": "ee53fe0d187db0f4520cd92c594216947d12e8d1e5fe194f1eeb02b411a374d9",
+    "pilot/negative/result.json": "57d0f5cf5c85644986f4afaf9abbfd0d68d1071c55984e22cb55e085f27bfc15",
+    "pilot/reference.json": "7305cf277f75bdb2ec550e5a4459552c406c1e3704cb0218be7ff7eef9f61935",
+    "pilot/src/bench.paint": "1995f18e65898e9b027850e00cd3eb35effd8a08c9472c6e83b6ff46da5dd3af",
+    "pilot/src/gcn.w": "94cca538ffacb09c572df712c8b08b6e0a94285f5bdd217e748850314aebd8ae",
+    "reference.json": "1f5bf5fa13f1df4092a5e42a656d719dd9b396771356656f184d406916c207c3",
+    "replica_appliance.py": "a755c7f9e388f0c252a6af7efc4c15c85456a64213477a095601a1bb170f6a46",
+    "replica_audit.py": "a6d38d1ab99a03d7f6f105d79b117c4ecb0b6c2470e72c7526f35cfa2661f217",
+    "replica_worker.py": "6d3dcc073423f14c93974b2208dbb927b65995a12ddb2d7e81ed28fe95ea9ba6",
+    "resident-load-check.json": "cdb203bfa12de6bc44cad86a3ee14901b9089f8d3141b324e75fb7bfbe4557e1",
+    "src/bench.paint": "334840f1eb7621f492dca7c133f13eb3f613a83503e8dccb8a2a6c1dc8b9231b",
+    "src/gcn.w": "94cca538ffacb09c572df712c8b08b6e0a94285f5bdd217e748850314aebd8ae",
+    "tests/test_replica_service.py": "827a7fb03a20eac9529062fe7570f6b1a8ddcb0ec3d8b2c862f44bbb1b4e4051",
+    "validation.json": "fec190ae8229bf07eb956a815eb13aa8193983b9a8dce538e8b23b96734fdd44"
+  }
+}
