@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "csl-cora-replicas-c16-r32-2x1-20261130-r001",
+  "description": "Full Cora grouped CSR 16x32 regions with independent host commands, tagged completions and FP64 audits.",
+  "steps": [
+    {
+      "name": "compile",
+      "kind": "appliance",
+      "script": "validations/csl-cora-replicas/appliance.py",
+      "args": [
+        "compile",
+        "--case",
+        "validations/csl-cora-replicas/cases/c16-r32-2x1",
+        "--pin",
+        "cda7de9e4e875f24bb683476c248953c9922fe26cf78643cef061ade6c683824",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/csl-cora-replicas/appliance.py",
+      "args": [
+        "run",
+        "--case",
+        "validations/csl-cora-replicas/cases/c16-r32-2x1",
+        "--pin",
+        "cda7de9e4e875f24bb683476c248953c9922fe26cf78643cef061ade6c683824",
+        "--build",
+        "{output}/compile/build.json",
+        "--out",
+        "{output}/measure"
+      ]
+    }
+  ]
+}

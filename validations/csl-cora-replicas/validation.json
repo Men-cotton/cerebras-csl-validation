@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "csl-cora-replicas",
+  "description": "Full Cora grouped CSR 16x32 regions with independent host commands, tagged completions and FP64 audits.",
+  "entrypoints": [
+    "appliance.py"
+  ],
+  "tests": [
+    "tests"
+  ]
+}

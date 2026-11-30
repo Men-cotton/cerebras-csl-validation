@@ -1,0 +1,14 @@
+{
+  "files": {
+    "config.json": "1edfb1f222b84e02300268acba65034832a3c452456171fcc21bd9c958a23c20",
+    "payload.npz": "7f9c6fda31ef1bed1c799e71c1a51507a17cd984478c0444eb8ddc423479395c",
+    "src/layout.csl": "f3c5508fc8e7cdd541cc6511a253b21e51e18c0b85330bc76343b52de0da93c7",
+    "src/pe.csl": "8ce4221c6fca64deebd9bea1dd97b287ac63cc5528f916a4fea1ebbe56ee602c"
+  },
+  "programs": {
+    "worker.py": "2863f9168782e38130e7ef0c64eb39d62661aeb9a84185c5218d3260f99ad44d",
+    "appliance.py": "3ebc078fa0127d85c6faf6f223de0a81bde5abfcdb47f745e54ec07dd3a03fa4"
+  },
+  "samples": 100,
+  "warmup": 5
+}

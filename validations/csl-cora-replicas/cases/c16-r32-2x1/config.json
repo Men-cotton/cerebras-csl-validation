@@ -1,0 +1,71 @@
+{
+  "params": {
+    "C": 16,
+    "COMPACT": 1,
+    "FW": 90,
+    "H": 16,
+    "K": 90,
+    "L": 6,
+    "MG": 201,
+    "MX": 173,
+    "O": 7,
+    "R": 32,
+    "T": 16,
+    "U": 22,
+    "NX": 2,
+    "NY": 1,
+    "MEMCPYH2D_DATA_1_ID": 6,
+    "MEMCPYD2H_DATA_1_ID": 7
+  },
+  "inputs": {
+    "g_ptr": [
+      193,
+      "uint16"
+    ],
+    "g_src": [
+      201,
+      "uint16"
+    ],
+    "g_val": [
+      201,
+      "float32"
+    ],
+    "sender_slots": [
+      90,
+      "uint16"
+    ],
+    "slots": [
+      6,
+      "uint16"
+    ],
+    "source_lengths": [
+      32,
+      "uint16"
+    ],
+    "w0": [
+      1440,
+      "float32"
+    ],
+    "w1": [
+      112,
+      "float32"
+    ],
+    "x_col": [
+      173,
+      "uint16"
+    ],
+    "x_ptr": [
+      91,
+      "uint16"
+    ],
+    "x_val": [
+      173,
+      "float32"
+    ]
+  },
+  "nodes": 2708,
+  "rtol": 0.0002,
+  "atol": 2e-05,
+  "base_case_sha256": "ecec69dc531c94386e3e06342eed937faa42ab86e5cc1c9a9dae2df4edf786f5",
+  "payload_sha256": "7f9c6fda31ef1bed1c799e71c1a51507a17cd984478c0444eb8ddc423479395c"
+}
