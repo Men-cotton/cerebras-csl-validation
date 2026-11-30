@@ -4,7 +4,8 @@
   "entrypoints": [
     "resident/physical.py",
     "window-cache/physical.py",
-    "window-cache/rcm-final/appliance.py"
+    "window-cache/rcm-final/appliance.py",
+    "host-completion/launch.py"
   ],
   "tests": [
     "tests"

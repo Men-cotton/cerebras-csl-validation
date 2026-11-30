@@ -1,0 +1,84 @@
+{
+  "dataset": "arxiv",
+  "language": "tungsten",
+  "params": {
+    "P": 32,
+    "R": 12,
+    "D": 128,
+    "F": 9,
+    "Q": 40,
+    "E": 192,
+    "K": 96
+  },
+  "frame_count_bits": 32,
+  "roles": {
+    "simulator": {
+      "fabric": [
+        32,
+        2
+      ],
+      "elf": "0aa726cb533c2cb470860f592ed786fb3b86b731eb10664df48e9bb9b4beb15e"
+    },
+    "hardware": {
+      "fabric": [
+        762,
+        1172
+      ],
+      "elf": "2df68c420b79123deb5f4ba07f5ad5f78b451b5a7d825af4878e5464ee1c5126"
+    }
+  },
+  "canonical_sha256": "03b0bf8e1bb5c0c55a7797ff06b2a2237d6908dc5e160b0a5ece247eb0377948",
+  "port_map_sha256": "e4a311bc7f0f12ff52503703f4e233182c840339f765d01d49650022fe951d3e",
+  "machine_image_sha256": "39d7e72f37a6e604306424e7a07a7896890cfddb30cb656fcbd736ecf50f6337",
+  "commands": [
+    [
+      "paint",
+      "arch=sdr",
+      "toolname",
+      "w",
+      "carbide",
+      "toolname",
+      "yeti",
+      "carbide",
+      "lib=src",
+      "source=src/program.paint",
+      "image=program.obj",
+      "map=program.map",
+      "note=program.note",
+      "entrymap=program.entry",
+      "regiondump=regions.json"
+    ],
+    [
+      "milink",
+      "image=program.obj",
+      "out=program.img",
+      "map=program.map",
+      "note=program.note"
+    ],
+    [
+      "weight",
+      "image=program.img",
+      "map=program.map",
+      "note=program.note"
+    ],
+    [
+      "mielf",
+      "image=program.img",
+      "elf=/home/mencotton/research/tungsten/.hardware-returns/arxiv-host-build-20261130/simulator/out/program.elf",
+      "w=32",
+      "h=2"
+    ],
+    [
+      "mielf",
+      "image=program.img",
+      "elf=/home/mencotton/research/tungsten/.hardware-returns/arxiv-host-build-20261130/hardware/out/program.elf",
+      "w=762",
+      "h=1172"
+    ]
+  ],
+  "source": {
+    "collect.w": "622b7ba2c31443d7a9e122ab45431152dbc43300f2c885adea167cc5e3bb0ae7",
+    "owner.w": "c6bdb482a96a79b52c46cb8edea2ae305c1af0a23a700357ce0d21367cec3be3",
+    "program.paint": "343d3f52362e20949a33ceac0ca659541c3d5c2d27669bf73db5cbad9308c9e1"
+  }
+}

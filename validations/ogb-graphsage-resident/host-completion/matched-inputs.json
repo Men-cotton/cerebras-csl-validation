@@ -1,0 +1,84 @@
+{
+  "h100_manifest_sha256": "75fbb20f623cfa842e56973afe0da98b47670717d7eafc7efcf8ced316cd25bd",
+  "h100_jobs": [
+    {
+      "job": "0:333174.nqsv",
+      "result_sha256": "01043564d9e513ddb819c1497c876467f33624de01cec2a9b6fa5a0c53c549c8"
+    },
+    {
+      "job": "0:333175.nqsv",
+      "result_sha256": "1f46bf2f78b4cc09b2ded38f3ee895da748b1c7542d30b51a9ec8c73147a807b"
+    },
+    {
+      "job": "0:333176.nqsv",
+      "result_sha256": "bc8126cd8aa480b65d068b8beccb1dd0ea88438daa16585b4aab31f700e1a28c"
+    }
+  ],
+  "case_sha256": "ae519614f7b2d0ec214fa15881a295e78709c231ea0304b2c351f7a0e52080c8",
+  "archived_hardware": {
+    "csl": {
+      "capture_sha256": "b6c5a2d297a67339b0c39d1982aa7d0611eeb0c46f01f9f2a91f723ac72b73c4",
+      "windows": 1323,
+      "hidden": {
+        "max_abs": 6.555658559115329e-06,
+        "relative_l2": 1.2064022200508954e-07
+      },
+      "logits": {
+        "max_abs": 3.0476851264893412e-05,
+        "relative_l2": 1.524797277210055e-07
+      }
+    },
+    "tungsten": {
+      "capture_sha256": "2a0ec35efcbc031934c2e1d81eddb2d9b13dcceeb0e455a4a2e1b5e155ccc288",
+      "windows": 1323,
+      "hidden": {
+        "max_abs": 6.555658559115329e-06,
+        "relative_l2": 1.1951325734871714e-07
+      },
+      "logits": {
+        "max_abs": 3.0476851264893412e-05,
+        "relative_l2": 1.518086263545042e-07
+      }
+    }
+  },
+  "simulator_control": {
+    "target": 51,
+    "two_hop_input_ids": [
+      51,
+      27964,
+      145201
+    ],
+    "first_layer_ids": [
+      51,
+      27964
+    ],
+    "implementations": {
+      "csl": {
+        "complete_inferences": 2,
+        "frames_per_inference": 3,
+        "source_sha256": "a8ef1b54af25998cf583994faf07ef9f1fb0911e3cf40845104d16c99c5389fb",
+        "tensor_sha256": [
+          "e4be4e83dae5c51dbefbb011da6e3d3e5e6e991a88e4f9571cf983f87fb0b9ae",
+          "c5af2232b0115bf1e36d580386db3c2d9c5ac948f005a1e0d84c83b4ad77d692"
+        ]
+      },
+      "tungsten": {
+        "complete_inferences": 2,
+        "frames_per_inference": 3,
+        "source_sha256": "a8ef1b54af25998cf583994faf07ef9f1fb0911e3cf40845104d16c99c5389fb",
+        "tensor_sha256": [
+          "e4be4e83dae5c51dbefbb011da6e3d3e5e6e991a88e4f9571cf983f87fb0b9ae",
+          "c5af2232b0115bf1e36d580386db3c2d9c5ac948f005a1e0d84c83b4ad77d692"
+        ]
+      }
+    },
+    "tungsten_large_boot": {
+      "declared_frames": 52920,
+      "tested_tags": [
+        52501,
+        52502,
+        52503
+      ]
+    }
+  }
+}

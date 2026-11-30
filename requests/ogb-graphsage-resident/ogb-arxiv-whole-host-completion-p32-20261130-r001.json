@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ogb-arxiv-whole-host-completion-p32-20261130-r001",
+  "steps": [
+    {
+      "name": "compile-csl",
+      "kind": "appliance",
+      "script": "validations/ogb-graphsage-resident/resident/physical.py",
+      "args": [
+        "compile-csl",
+        "--case",
+        "arxiv-whole-p32",
+        "--out",
+        "{output}/compile-csl"
+      ]
+    },
+    {
+      "name": "run-csl",
+      "kind": "appliance",
+      "script": "validations/ogb-graphsage-resident/host-completion/launch.py",
+      "args": [
+        "csl",
+        "--output",
+        "{output}/run-csl",
+        "--compiled",
+        "{output}/compile-csl/compiled.json"
+      ]
+    },
+    {
+      "name": "run-tungsten",
+      "kind": "appliance",
+      "script": "validations/ogb-graphsage-resident/host-completion/launch.py",
+      "args": [
+        "tungsten",
+        "--output",
+        "{output}/run-tungsten"
+      ]
+    }
+  ],
+  "description": "Time each whole ogbn-arxiv inference on the host, including all actual projection and hidden-value handoffs, on 32 compute PEs in native CSL and Tungsten."
+}
