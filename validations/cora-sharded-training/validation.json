@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "cora-sharded-training",
+  "description": "2D column-sharded resident full-Cora GCN training (50 on-wafer SGD epochs, T1 general A(XW0) and T2 factor-collapsed (AX)W0) audited against independent FP64 reference.",
+  "entrypoints": [
+    "appliance.py"
+  ],
+  "tests": [
+    "tests"
+  ]
+}

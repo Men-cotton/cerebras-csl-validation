@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "cora-fp16-gcn",
+  "description": "Packed-wavelet FP16 single-tile full-Cora GCN inference (1433->16->7, padded O=8) across 128-1024 PEs, audited against independent FP64 reference.",
+  "entrypoints": [
+    "appliance.py"
+  ],
+  "tests": [
+    "tests"
+  ]
+}

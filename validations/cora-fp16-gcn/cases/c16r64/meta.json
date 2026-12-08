@@ -1,0 +1,24 @@
+{
+  "nodes": 2708,
+  "edges": 13264,
+  "params": {
+    "C": 16,
+    "R": 64,
+    "K": 47,
+    "L": 3,
+    "FW": 90,
+    "H": 16,
+    "O": 8,
+    "MX": 96,
+    "MG": 92,
+    "NRX": 88,
+    "NSEND": 27,
+    "NPLAN": 21
+  },
+  "hub_split": true,
+  "hub_moved": 85,
+  "mp_packets": 12497,
+  "mp_word_hops": 1602698,
+  "inputs_sha256": "32963480bd35c62193d2c748b99a58b175d48ba30e2be78e1b97da76ca9f8f1a",
+  "reference_sha256": "edd4f6bf88c1fac1ec667a225b9c2141f44392620d3c12cb2ecfe3485e553973"
+}

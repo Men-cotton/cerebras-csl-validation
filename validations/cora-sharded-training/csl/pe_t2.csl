@@ -1,0 +1,625 @@
+// SPDX-License-Identifier: Apache-2.0
+// 2D column-sharded resident GCN training (T2: transductive factor-collapsed (AX)W0 + (AX)^T D0).
+// Precomputed sparse AX_c eliminates Layer-1 forward and backward MP exchanges and CSR aggregations.
+param memcpy_params;
+param c2d_params;
+param even_column: bool;
+param even_row: bool;
+param top_row: bool;
+param bottom_row: bool;
+param C: u16;
+param R: u16;
+param K: u16;
+param L: u16;
+param FW: u16;
+param H: u16;
+param O: u16;
+param T: u16;
+param MX: u16;
+param MG: u16;
+param NRX: u16;
+param NSEND: u16;
+param NPLAN: u16;
+param MAX_STEPS: u16;
+
+const G0_LEN: u16 = FW * H;
+const G1_LEN: u16 = H * O + 1;
+const UP_MAX: u16 = if (G0_LEN > G1_LEN) G0_LEN else G1_LEN;
+const ROW_MAX: u16 = if (K * T > G1_LEN) K * T else G1_LEN;
+const PSUM_LEN: u16 = if ((K + NRX) * O > K * T) (K + NRX) * O else K * T;
+
+const sys = @import_module("<memcpy/memcpy>", memcpy_params);
+const timestamp = @import_module("<time>");
+const mp = @import_module("<message_passing>", .{
+  .bank_id=14, .input_queue_id=6, .output_queue_id=6
+});
+
+const tile_task = @get_local_task_id(12);
+const reduced_task = @get_local_task_id(13);
+const shared_task = @get_local_task_id(14);
+const exchange_task = @get_local_task_id(16);
+const tx_task = @get_local_task_id(17);
+const aggregate_task = @get_local_task_id(20);
+
+var x_ptr = @zeros([K+1]u16);
+var x_col = @zeros([MX]u16);
+var x_val = @zeros([MX]f32);
+var w0 = @zeros([G0_LEN]f32);
+var w1 = @zeros([H*O]f32);
+var g0 = @zeros([G0_LEN]f32);
+var g1_loss = @zeros([G1_LEN]f32);
+var slots = @zeros([L]u16);
+var edge_ptr = @zeros([L+1]u16);
+var edge_src = @zeros([MG]u16);
+var edge_weight = @zeros([MG]f32);
+var send_slot = @zeros([NSEND]u16);
+var packet_header = @zeros([NPLAN]u32);
+var packet_tag = @zeros([NPLAN]u32);
+var packet_offset = @zeros([NPLAN]u16);
+var packet_count = @zeros([NPLAN]u16);
+// counts: [0]=send_cnt, [1]=recv_cnt, [2]=send_words
+var counts = @zeros([3]u16);
+var train_mask = @zeros([L]u16);
+var target_label = @zeros([L]u16);
+var scalars = @zeros([4]f32);
+var cfg = @zeros([2]u32);
+
+const TX_WORDS = NSEND * O + 2 * NPLAN;
+var packet_tx = @zeros([TX_WORDS]u32);
+var header_tag = @zeros([2]u32);
+var barrier_token = @zeros([1]u32);
+
+var pre = @zeros([L*H]f32);
+var logits = @zeros([L*O]f32);
+var d_buf = @zeros([L*O]f32);
+var panel_local = @zeros([K*H]f32);
+var panel_sum = @zeros([PSUM_LEN]f32);
+var accum = @zeros([L*O]f32);
+var loss_hist = @zeros([MAX_STEPS]f32);
+var stats = @zeros([8]u32);
+var clocks = @zeros([9]u16);
+
+const lane_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{T}->panel_local[i]});
+const local_t_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*T}->panel_local[i]});
+const local_o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*O}->panel_local[i]});
+const local_all_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*H}->panel_local[i]});
+const hidden_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{H}->panel_local[i]});
+const first_half = @get_dsd(mem4d_dsd, .{.tensor_access=|v,h|{K,T}->panel_local[v*@as(i16, H)+h]});
+const second_half = @get_dsd(mem4d_dsd, .{.tensor_access=|v,h|{K,T}->panel_local[v*@as(i16, H)+@as(i16, T)+h]});
+const local_o_4d_1 = @get_dsd(mem4d_dsd, .{.tensor_access=|v,h|{K,O}->panel_local[v*@as(i16, O)+h]});
+const local_o_4d_2 = @get_dsd(mem4d_dsd, .{.tensor_access=|v,h|{K,O}->panel_local[v*@as(i16, O)+h]});
+const summed_t_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*T}->panel_sum[i]});
+const summed_o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*O}->panel_sum[i]});
+const accum_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*O}->accum[i]});
+const class_logits = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*O}->logits[i]});
+const class_dbuf = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*O}->d_buf[i]});
+const g0_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{G0_LEN}->g0[i]});
+const w0_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{G0_LEN}->w0[i]});
+const g1_all_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{G1_LEN}->g1_loss[i]});
+const g1_w_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{H*O}->g1_loss[i]});
+const w1_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{H*O}->w1[i]});
+const o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{O}->g1_loss[i]});
+
+const header_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{2}->header_tag[i]});
+const packet_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{TX_WORDS}->packet_tx[i]});
+const rx = @get_dsd(fabin_dsd, .{.extent=2, .input_queue=mp.mp_input_queue, .simd_mode=.{.simd_off=true}});
+const tx = @get_dsd(fabout_dsd, .{.extent=1, .output_queue=mp.mp_output_queue, .simd_mode=.{.simd_off=true}});
+
+const row_in_color = if (even_column) @get_color(0) else @get_color(1);
+const row_out_color = if (even_column) @get_color(1) else @get_color(0);
+const row_broadcast_color = @get_color(2);
+const row_iq = @get_input_queue(2);
+const row_oq = @get_output_queue(2);
+const broadcast_iq = @get_input_queue(4);
+const broadcast_oq = @get_output_queue(4);
+const row_in = @get_dsd(fabin_dsd, .{.extent=ROW_MAX, .input_queue=row_iq});
+const row_out = @get_dsd(fabout_dsd, .{.extent=ROW_MAX, .output_queue=row_oq});
+const broadcast_in = @get_dsd(fabin_dsd, .{.extent=ROW_MAX, .input_queue=broadcast_iq});
+const broadcast_out = @get_dsd(fabout_dsd, .{.extent=ROW_MAX, .output_queue=broadcast_oq});
+
+const up_in_color = if (even_row) @get_color(4) else @get_color(5);
+const up_out_color = if (even_row) @get_color(5) else @get_color(4);
+const down_color = @get_color(7);
+const up_iq = @get_input_queue(3);
+const up_oq = @get_output_queue(3);
+const down_iq = @get_input_queue(5);
+const down_oq = @get_output_queue(5);
+const up_in = @get_dsd(fabin_dsd, .{.extent=UP_MAX, .input_queue=up_iq});
+const up_out = @get_dsd(fabout_dsd, .{.extent=UP_MAX, .output_queue=up_oq});
+const down_in = @get_dsd(fabin_dsd, .{.extent=UP_MAX, .input_queue=down_iq});
+const down_out = @get_dsd(fabout_dsd, .{.extent=UP_MAX, .output_queue=down_oq});
+const token_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{1}->barrier_token[i]});
+
+const csr_dst = @get_dsr(dsr_dest, 3);
+const csr_acc = @get_dsr(dsr_src0, 3);
+const csr_src = @get_dsr(dsr_src1, 3);
+
+// sp_stage: 0=fwd L1 (AX*W0, no mp), 1=fwd L2 (mp), 2=bwd L2 (mp), 3=bwd L1 (D0 gather + G0 + allreduce + SGD)
+var sp_stage: u16 = 0;
+var lane: u16 = 0;
+var iter: u16 = 0;
+var num_steps: u16 = 1;
+var sent: u16 = 0;
+var received: u16 = 0;
+
+fn load_csr(descriptor: anytype) void {
+  @load_to_dsr(csr_dst, descriptor);
+  @load_to_dsr(csr_acc, descriptor);
+  @load_to_dsr(csr_src, descriptor);
+}
+
+fn point_csr(address: [*]f32) void {
+  @set_dsr_base_addr(csr_dst, address);
+  @set_dsr_base_addr(csr_acc, address);
+}
+
+fn barrier_2d() void {
+  if (comptime !c2d_params.x.pe_max) {
+    @mov32(token_dsd, @set_dsd_length(row_in, 1));
+  }
+  if (comptime !c2d_params.x.pe_min) {
+    @mov32(@set_dsd_length(row_out, 1), token_dsd);
+    @mov32(token_dsd, @set_dsd_length(broadcast_in, 1));
+  } else {
+    @mov32(@set_dsd_length(broadcast_out, 1), token_dsd);
+  }
+  if (comptime bottom_row) {
+    @mov32(@set_dsd_length(up_out, 1), @as(u32, 1));
+  } else if (comptime top_row) {
+    @mov32(@set_dsd_length(down_out, 1), @set_dsd_length(up_in, 1));
+  } else {
+    @mov32(@set_dsd_length(up_out, 1), @set_dsd_length(up_in, 1));
+  }
+  if (comptime !top_row) {
+    @mov32(token_dsd, @set_dsd_length(down_in, 1));
+  }
+}
+
+fn reduce_row_len(data: anytype, summed: anytype, len: u16) void {
+  const rin = @set_dsd_length(row_in, len);
+  const rout = @set_dsd_length(row_out, len);
+  if (comptime c2d_params.x.pe_max) {
+    @mov32(rout, data);
+  } else if (comptime c2d_params.x.pe_min) {
+    @fadds(summed, data, rin);
+  } else {
+    @fadds(rout, data, rin);
+  }
+  @activate(reduced_task);
+}
+
+fn broadcast_row_len(summed: anytype, len: u16) void {
+  const bin = @set_dsd_length(broadcast_in, len);
+  const bout = @set_dsd_length(broadcast_out, len);
+  if (comptime c2d_params.x.pe_min) {
+    @mov32(bout, summed);
+  } else {
+    @mov32(summed, bin);
+  }
+  @activate(shared_task);
+}
+
+fn f_run() void {
+  mp.init();
+  num_steps = @as(u16, cfg[0]);
+  @assert(num_steps >= 1 and num_steps <= MAX_STEPS);
+  iter = 0;
+  sp_stage = 0;
+  lane = 0;
+  for (@range(u16, 8)) |i| { stats[i] = 0; }
+  timestamp.enable_tsc();
+  timestamp.get_timestamp(@ptrcast(*[3]u16, &clocks[6]));
+  barrier_2d();
+  timestamp.get_timestamp(@ptrcast(*[3]u16, &clocks[0]));
+  @activate(tile_task);
+}
+
+task compute_tile() void {
+  if (sp_stage == 0) {
+    if (lane == 0) {
+      load_csr(hidden_dsd);
+      for (@range(u16, K)) |v| {
+        const output = @set_dsd_base_addr(hidden_dsd, @ptrcast([*]f32, &panel_local[v * H]));
+        var e = x_ptr[v];
+        const stop = x_ptr[v + 1];
+        if (e == stop) {
+          @fmovs(output, 0.0);
+        } else {
+          const first = @set_dsd_base_addr(hidden_dsd, @ptrcast([*]f32, &w0[x_col[e] * H]));
+          @fmuls(output, first, x_val[e]);
+          e += 1;
+        }
+        point_csr(@ptrcast([*]f32, &panel_local[v * H]));
+        while (e < stop) : (e += 1) {
+          @set_dsr_base_addr(csr_src, @ptrcast([*]f32, &w0[x_col[e] * H]));
+          @fmacs(csr_dst, csr_acc, csr_src, x_val[e]);
+        }
+      }
+      stats[4] += @as(u32, x_ptr[K] - x_ptr[0]) * @as(u32, H);
+      reduce_row_len(first_half, summed_t_dsd, K * T);
+    } else {
+      reduce_row_len(second_half, summed_t_dsd, K * T);
+    }
+  } else if (sp_stage == 1) {
+    @fmovs(local_o_dsd, 0.0);
+    load_csr(o_dsd);
+    for (@range(u16, L)) |v| {
+      if (slots[v] != 65535) {
+        point_csr(@ptrcast([*]f32, &panel_local[slots[v] * O]));
+        for (@range(u16, H)) |h| {
+          const value = pre[v * H + h];
+          if (value > 0.0) {
+            @set_dsr_base_addr(csr_src, @ptrcast([*]f32, &w1[h * O]));
+            @fmacs(csr_dst, csr_acc, csr_src, value);
+          }
+        }
+      }
+    }
+    reduce_row_len(local_o_4d_1, summed_o_dsd, K * O);
+  } else if (sp_stage == 2) {
+    @fmovs(local_o_dsd, 0.0);
+    for (@range(u16, L)) |v| {
+      if (slots[v] != 65535) {
+        const src_d = @set_dsd_base_addr(o_dsd, @ptrcast([*]f32, &d_buf[v * O]));
+        const dst_p = @set_dsd_base_addr(o_dsd, @ptrcast([*]f32, &panel_local[slots[v] * O]));
+        @fmovs(dst_p, src_d);
+      }
+    }
+    reduce_row_len(local_o_4d_2, summed_o_dsd, K * O);
+  } else {
+    // sp_stage == 3: D0 is already in panel_local[0..K*H]
+    if (lane == 0) {
+      const fh3 = @get_dsd(mem4d_dsd, .{.tensor_access=|v,h|{K,T}->panel_local[v*@as(i16, H)+h]});
+      reduce_row_len(fh3, summed_t_dsd, K * T);
+    } else {
+      const sh3 = @get_dsd(mem4d_dsd, .{.tensor_access=|v,h|{K,T}->panel_local[v*@as(i16, H)+@as(i16, T)+h]});
+      reduce_row_len(sh3, summed_t_dsd, K * T);
+    }
+  }
+}
+
+task reduced() void {
+  stats[1] += 1;
+  if (sp_stage == 0 or sp_stage == 3) {
+    broadcast_row_len(summed_t_dsd, K * T);
+  } else {
+    broadcast_row_len(summed_o_dsd, K * O);
+  }
+}
+
+task shared() void {
+  stats[2] += 1;
+  if (sp_stage == 0) {
+    // Extract owned L rows directly from panel_sum[0..K*T] into pre[v*H + lane..]
+    for (@range(u16, L)) |v| {
+      if (slots[v] != 65535) {
+        const src_s = @set_dsd_base_addr(lane_dsd, @ptrcast([*]f32, &panel_sum[slots[v] * T]));
+        const dst_p = @set_dsd_base_addr(lane_dsd, @ptrcast([*]f32, &pre[v * H + lane]));
+        @fmovs(dst_p, src_s);
+      }
+    }
+    if (lane == 0) {
+      lane = T;
+      @activate(tile_task);
+    } else {
+      sp_stage = 1;
+      lane = 0;
+      @activate(tile_task);
+    }
+    return;
+  }
+  if (sp_stage == 3) {
+    for (@range(u16, K)) |v| {
+      const src_s = @set_dsd_base_addr(lane_dsd, @ptrcast([*]f32, &panel_sum[v * T]));
+      const dst_l = @set_dsd_base_addr(lane_dsd, @ptrcast([*]f32, &panel_local[v * H + lane]));
+      @fmovs(dst_l, src_s);
+    }
+    if (lane == 0) {
+      lane = T;
+      @activate(tile_task);
+    } else {
+      finish_epoch();
+    }
+    return;
+  }
+  pack_transmit_stream();
+  barrier_2d();
+  @activate(exchange_task);
+}
+
+fn receive_payload() void {
+  const slot = @as(u16, header_tag[1] & 65535);
+  const count = @as(u16, header_tag[1] >> 16);
+  const payload = O * count;
+  @assert(count != 0 and slot + count <= NRX and payload + 1 == @as(u16, header_tag[0] & 31));
+  const base = @ptrcast([*]f32, &panel_sum[(K + slot) * O]);
+  const fifo = @set_dsd_length(rx, payload);
+  const target = @set_dsd_base_addr(@set_dsd_length(o_dsd, payload), base);
+  @mov32(target, fifo, .{});
+}
+
+fn pack_transmit_stream() void {
+  var cursor: u16 = 0;
+  @assert(counts[2] <= TX_WORDS);
+  for (@range(u16, counts[0])) |packet| {
+    const offset = packet_offset[packet];
+    const count = packet_count[packet];
+    packet_tx[cursor] = packet_header[packet];
+    packet_tx[cursor + 1] = packet_tag[packet];
+    cursor += 2;
+    for (@range(u16, count)) |j| {
+      const from = @set_dsd_base_addr(o_dsd, @ptrcast([*]f32, &panel_sum[send_slot[offset + j] * O]));
+      const to = @set_dsd_base_addr(o_dsd, @ptrcast([*]f32, &packet_tx[cursor]));
+      @fmovs(to, from);
+      cursor += O;
+    }
+  }
+  @assert(cursor == counts[2]);
+}
+
+task exchange() void {
+  sent = 0;
+  received = 0;
+  if (counts[0] != 0) {
+    const length = counts[2];
+    @mov32(@set_dsd_length(tx, length), @set_dsd_length(packet_dsd, length),
+           .{.async=true, .ut_id=@get_ut_id(4), .activate=tx_task});
+  }
+  while (received < counts[1]) {
+    @mov32(header_dsd, rx);
+    receive_payload();
+    received += 1;
+  }
+  if (sent == counts[0]) { @activate(aggregate_task); }
+}
+
+task transmitted() void {
+  sent = counts[0];
+  if (received == counts[1]) { @activate(aggregate_task); }
+}
+
+task aggregate() void {
+  load_csr(o_dsd);
+  for (@range(u16, L)) |v| {
+    const result = @set_dsd_base_addr(o_dsd, @ptrcast([*]f32, &accum[v * O]));
+    var e = edge_ptr[v];
+    const stop = edge_ptr[v + 1];
+    if (e == stop) {
+      @fmovs(result, 0.0);
+    } else {
+      const first = @set_dsd_base_addr(o_dsd, @ptrcast([*]f32, &panel_sum[edge_src[e] * O]));
+      @fmuls(result, first, edge_weight[e]);
+      e += 1;
+    }
+    point_csr(@ptrcast([*]f32, &accum[v * O]));
+    while (e < stop) : (e += 1) {
+      @set_dsr_base_addr(csr_src, @ptrcast([*]f32, &panel_sum[edge_src[e] * O]));
+      @fmacs(csr_dst, csr_acc, csr_src, edge_weight[e]);
+    }
+  }
+  stats[5] += @as(u32, edge_ptr[L] - edge_ptr[0]) * @as(u32, O);
+
+  if (sp_stage == 1) {
+    @fmovs(class_logits, accum_dsd);
+    const inv_no = scalars[1];
+    var local_loss: f32 = 0.0;
+    for (@range(u16, L)) |v| {
+      if (train_mask[v] != 0) {
+        const lbl = target_label[v];
+        for (@range(u16, O)) |o| {
+          const y_val: f32 = if (o == lbl) 1.0 else 0.0;
+          const diff = logits[v * O + o] - y_val;
+          d_buf[v * O + o] = diff * inv_no;
+          local_loss += 0.5 * inv_no * diff * diff;
+        }
+      } else {
+        for (@range(u16, O)) |o| {
+          d_buf[v * O + o] = 0.0;
+        }
+      }
+    }
+    g1_loss[H * O] = local_loss;
+    sp_stage = 2;
+    @activate(tile_task);
+  } else {
+    // sp_stage == 2: store E1, compute G1 and D0 into panel_local[K*H]
+    @fmovs(class_dbuf, accum_dsd);
+    @fmovs(g1_w_dsd, 0.0);
+    @fmovs(local_all_dsd, 0.0);
+    load_csr(o_dsd);
+    for (@range(u16, L)) |v| {
+      if (slots[v] != 65535) {
+        const row_slot = slots[v];
+        for (@range(u16, H)) |h| {
+          const p_val = pre[v * H + h];
+          if (p_val > 0.0) {
+            point_csr(@ptrcast([*]f32, &g1_loss[h * O]));
+            @set_dsr_base_addr(csr_src, @ptrcast([*]f32, &d_buf[v * O]));
+            @fmacs(csr_dst, csr_acc, csr_src, p_val);
+            var acc: f32 = 0.0;
+            for (@range(u16, O)) |o| {
+              acc += d_buf[v * O + o] * w1[h * O + o];
+            }
+            panel_local[row_slot * H + h] = acc;
+          }
+        }
+      }
+    }
+    sp_stage = 3;
+    lane = 0;
+    @activate(tile_task);
+  }
+}
+
+fn finish_epoch() void {
+  @fmovs(g0_dsd, 0.0);
+  load_csr(hidden_dsd);
+  for (@range(u16, K)) |v| {
+    var e = x_ptr[v];
+    const stop = x_ptr[v + 1];
+    while (e < stop) : (e += 1) {
+      point_csr(@ptrcast([*]f32, &g0[x_col[e] * H]));
+      @set_dsr_base_addr(csr_src, @ptrcast([*]f32, &panel_local[v * H]));
+      @fmacs(csr_dst, csr_acc, csr_src, x_val[e]);
+    }
+  }
+
+  // 1D Column-Only Allreduce of G0_c
+  const u_in_g0 = @set_dsd_length(up_in, G0_LEN);
+  const u_out_g0 = @set_dsd_length(up_out, G0_LEN);
+  const d_in_g0 = @set_dsd_length(down_in, G0_LEN);
+  const d_out_g0 = @set_dsd_length(down_out, G0_LEN);
+  if (comptime bottom_row) {
+    @mov32(u_out_g0, g0_dsd);
+  } else if (comptime top_row) {
+    @fadds(g0_dsd, g0_dsd, u_in_g0);
+  } else {
+    @fadds(u_out_g0, g0_dsd, u_in_g0);
+  }
+  if (comptime top_row) {
+    @mov32(d_out_g0, g0_dsd);
+  } else {
+    @mov32(g0_dsd, d_in_g0);
+  }
+
+  // 2D Allreduce of G1 + loss
+  const r_in_g1 = @set_dsd_length(row_in, G1_LEN);
+  const r_out_g1 = @set_dsd_length(row_out, G1_LEN);
+  const b_in_g1 = @set_dsd_length(broadcast_in, G1_LEN);
+  const b_out_g1 = @set_dsd_length(broadcast_out, G1_LEN);
+  if (comptime c2d_params.x.pe_max) {
+    @mov32(r_out_g1, g1_all_dsd);
+  } else if (comptime c2d_params.x.pe_min) {
+    @fadds(g1_all_dsd, g1_all_dsd, r_in_g1);
+  } else {
+    @fadds(r_out_g1, g1_all_dsd, r_in_g1);
+  }
+  if (comptime c2d_params.x.pe_min) {
+    const u_in_g1 = @set_dsd_length(up_in, G1_LEN);
+    const u_out_g1 = @set_dsd_length(up_out, G1_LEN);
+    const d_in_g1 = @set_dsd_length(down_in, G1_LEN);
+    const d_out_g1 = @set_dsd_length(down_out, G1_LEN);
+    if (comptime bottom_row) {
+      @mov32(u_out_g1, g1_all_dsd);
+    } else if (comptime top_row) {
+      @fadds(g1_all_dsd, g1_all_dsd, u_in_g1);
+    } else {
+      @fadds(u_out_g1, g1_all_dsd, u_in_g1);
+    }
+    if (comptime top_row) {
+      @mov32(d_out_g1, g1_all_dsd);
+    } else {
+      @mov32(g1_all_dsd, d_in_g1);
+    }
+    @mov32(b_out_g1, g1_all_dsd);
+  } else {
+    @mov32(g1_all_dsd, b_in_g1);
+  }
+
+  const neg_lr = -scalars[0];
+  @fmacs(w0_dsd, w0_dsd, g0_dsd, neg_lr);
+  @fmacs(w1_dsd, w1_dsd, g1_w_dsd, neg_lr);
+  loss_hist[iter] = g1_loss[H * O];
+  stats[3] += 1;
+
+  iter += 1;
+  if (iter < num_steps) {
+    sp_stage = 0;
+    lane = 0;
+    @activate(tile_task);
+  } else {
+    timestamp.get_timestamp(@ptrcast(*[3]u16, &clocks[3]));
+    timestamp.disable_tsc();
+    stats[0] = 0x600d;
+    sys.unblock_cmd_stream();
+  }
+}
+
+var ptr_x_ptr: [*]u16 = &x_ptr;
+var ptr_x_col: [*]u16 = &x_col;
+var ptr_x_val: [*]f32 = &x_val;
+var ptr_w0: [*]f32 = &w0;
+var ptr_w1: [*]f32 = &w1;
+var ptr_g0: [*]f32 = &g0;
+var ptr_g1_loss: [*]f32 = &g1_loss;
+var ptr_edge_ptr: [*]u16 = &edge_ptr;
+var ptr_edge_src: [*]u16 = &edge_src;
+var ptr_edge_weight: [*]f32 = &edge_weight;
+var ptr_slots: [*]u16 = &slots;
+var ptr_send_slot: [*]u16 = &send_slot;
+var ptr_packet_header: [*]u32 = &packet_header;
+var ptr_packet_tag: [*]u32 = &packet_tag;
+var ptr_packet_offset: [*]u16 = &packet_offset;
+var ptr_packet_count: [*]u16 = &packet_count;
+var ptr_counts: [*]u16 = &counts;
+var ptr_train_mask: [*]u16 = &train_mask;
+var ptr_target_label: [*]u16 = &target_label;
+var ptr_scalars: [*]f32 = &scalars;
+var ptr_cfg: [*]u32 = &cfg;
+var ptr_pre: [*]f32 = &pre;
+var ptr_logits: [*]f32 = &logits;
+var ptr_loss_hist: [*]f32 = &loss_hist;
+var ptr_stats: [*]u32 = &stats;
+var ptr_clocks: [*]u16 = &clocks;
+
+comptime {
+  @initialize_queue(up_iq, .{.color=up_in_color});
+  @initialize_queue(up_oq, .{.color=up_out_color});
+  @initialize_queue(down_iq, .{.color=down_color});
+  @initialize_queue(down_oq, .{.color=down_color});
+  @set_local_color_config(up_in_color, .{.routes=.{.rx=.{SOUTH}, .tx=.{RAMP}}});
+  @set_local_color_config(up_out_color, .{.routes=.{.rx=.{RAMP}, .tx=.{NORTH}}});
+  if (top_row) {
+    @set_local_color_config(down_color, .{.routes=.{.rx=.{RAMP}, .tx=.{SOUTH}}});
+  } else if (bottom_row) {
+    @set_local_color_config(down_color, .{.routes=.{.rx=.{NORTH}, .tx=.{RAMP}}});
+  } else {
+    @set_local_color_config(down_color, .{.routes=.{.rx=.{NORTH}, .tx=.{RAMP,SOUTH}}});
+  }
+  @initialize_queue(row_iq, .{.color=row_in_color});
+  @initialize_queue(row_oq, .{.color=row_out_color});
+  @initialize_queue(broadcast_iq, .{.color=row_broadcast_color});
+  @initialize_queue(broadcast_oq, .{.color=row_broadcast_color});
+  @set_local_color_config(row_in_color, .{.routes=.{.rx=.{EAST}, .tx=.{RAMP}}});
+  @set_local_color_config(row_out_color, .{.routes=.{.rx=.{RAMP}, .tx=.{WEST}}});
+  if (c2d_params.x.pe_min) {
+    @set_local_color_config(row_broadcast_color, .{.routes=.{.rx=.{RAMP}, .tx=.{EAST}}});
+  } else if (c2d_params.x.pe_max) {
+    @set_local_color_config(row_broadcast_color, .{.routes=.{.rx=.{WEST}, .tx=.{RAMP}}});
+  } else {
+    @set_local_color_config(row_broadcast_color, .{.routes=.{.rx=.{WEST}, .tx=.{RAMP,EAST}}});
+  }
+  @bind_local_task(compute_tile, tile_task);
+  @bind_local_task(reduced, reduced_task);
+  @bind_local_task(shared, shared_task);
+  @bind_local_task(exchange, exchange_task);
+  @bind_local_task(transmitted, tx_task);
+  @bind_local_task(aggregate, aggregate_task);
+  @export_symbol(ptr_x_ptr, "x_ptr");
+  @export_symbol(ptr_x_col, "x_col");
+  @export_symbol(ptr_x_val, "x_val");
+  @export_symbol(ptr_w0, "w0");
+  @export_symbol(ptr_w1, "w1");
+  @export_symbol(ptr_g0, "g0");
+  @export_symbol(ptr_g1_loss, "g1_loss");
+  @export_symbol(ptr_edge_ptr, "edge_ptr");
+  @export_symbol(ptr_edge_src, "edge_src");
+  @export_symbol(ptr_edge_weight, "edge_weight");
+  @export_symbol(ptr_slots, "slots");
+  @export_symbol(ptr_send_slot, "send_slot");
+  @export_symbol(ptr_packet_header, "packet_header");
+  @export_symbol(ptr_packet_tag, "packet_tag");
+  @export_symbol(ptr_packet_offset, "packet_offset");
+  @export_symbol(ptr_packet_count, "packet_count");
+  @export_symbol(ptr_counts, "counts");
+  @export_symbol(ptr_train_mask, "train_mask");
+  @export_symbol(ptr_target_label, "target_label");
+  @export_symbol(ptr_scalars, "scalars");
+  @export_symbol(ptr_cfg, "cfg");
+  @export_symbol(ptr_pre, "pre");
+  @export_symbol(ptr_logits, "logits");
+  @export_symbol(ptr_loss_hist, "loss_hist");
+  @export_symbol(ptr_stats, "stats");
+  @export_symbol(ptr_clocks, "clocks");
+  @export_symbol(f_run);
+}

@@ -1,0 +1,31 @@
+{
+  "mode": "t2",
+  "nodes": 2708,
+  "edges": 13264,
+  "steps": 50,
+  "lr": 100.0,
+  "seed": 42,
+  "params": {
+    "C": 16,
+    "R": 64,
+    "K": 47,
+    "L": 3,
+    "FW": 90,
+    "H": 16,
+    "O": 7,
+    "T": 8,
+    "MX": 319,
+    "MG": 177,
+    "NRX": 160,
+    "NSEND": 29,
+    "NPLAN": 21,
+    "MAX_STEPS": 64
+  },
+  "mp_word_hops_per_stage": 904332,
+  "loss_first": 0.0716781054953275,
+  "loss_last": 0.017269475249109666,
+  "fp64_train_acc": 0.95,
+  "fp64_val_acc": 0.786,
+  "inputs_sha256": "fe2b293ace914982ff7bf992f8704503b63b3526ec91a661fb3aedda35a1b648",
+  "reference_sha256": "b8651e7fc96a92b62642ee65a410cca05405db56d806bfae8e520736165304c5"
+}

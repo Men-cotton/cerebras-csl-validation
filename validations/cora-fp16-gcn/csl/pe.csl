@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: Apache-2.0
+// Packed-wavelet FP16 single-tile resident two-layer GCN inference.
+// H=16 (8 u32 words) and O=8 (4 u32 words, padded from 7 classes) each run
+// in a single pass with @fmach/@fmulh/@faddh and 2xFP16 packed 32-bit wavelets.
+param memcpy_params;
+param c2d_params;
+param even_column: bool;
+param even_row: bool;
+param top_row: bool;
+param bottom_row: bool;
+param C: u16;
+param R: u16;
+param K: u16;
+param L: u16;
+param FW: u16;
+param H: u16;
+param O: u16;
+param MX: u16;
+param MG: u16;
+param NRX: u16;
+param NSEND: u16;
+param NPLAN: u16;
+
+const H_WORDS: u16 = H / 2;
+const O_WORDS: u16 = O / 2;
+
+const sys = @import_module("<memcpy/memcpy>", memcpy_params);
+const timestamp = @import_module("<time>");
+const mp = @import_module("<message_passing>", .{
+  .bank_id=14, .input_queue_id=6, .output_queue_id=6
+});
+
+const tile_task = @get_local_task_id(12);
+const reduced_task = @get_local_task_id(13);
+const shared_task = @get_local_task_id(14);
+const exchange_task = @get_local_task_id(16);
+const tx_task = @get_local_task_id(17);
+const aggregate_task = @get_local_task_id(20);
+
+var x_ptr = @zeros([K+1]u16);
+var x_col = @zeros([MX]u16);
+var x_val = @zeros([MX]f16);
+var w0: [FW*H]f16 align(16) = @zeros([FW*H]f16);
+var w1: [H*O]f16 align(16) = @zeros([H*O]f16);
+var slots = @zeros([L]u16);
+var edge_ptr = @zeros([L+2]u16);
+var split_control = @zeros([2]u16);
+var split_words = @zeros([2]u32);
+var edge_src = @zeros([MG]u16);
+var edge_weight = @zeros([MG]f16);
+var send_slot = @zeros([NSEND]u16);
+var packet_header = @zeros([2*NPLAN]u32);
+var packet_tag = @zeros([2*NPLAN]u32);
+var packet_offset = @zeros([2*NPLAN]u16);
+var packet_count = @zeros([2*NPLAN]u16);
+var counts = @zeros([6]u16);
+var traffic = @zeros([4]u32);
+
+const TX_WORDS = NSEND * H_WORDS + 2 * NPLAN;
+var packet_tx = @zeros([TX_WORDS]u32);
+var header_tag = @zeros([2]u32);
+var barrier_token = @zeros([1]u32);
+
+var pre: [L*H]f16 align(16) = @zeros([L*H]f16);
+var logits: [L*O]f16 align(16) = @zeros([L*O]f16);
+// Offset panel_local and accum by 4 f16 (8 bytes) relative to 16B-aligned
+// w0/w1/panel_sum to keep WSE-3 SRAM bank stagger during @fmach.
+var panel_local_buf: [K*H + 4]f16 align(16) = @zeros([K*H + 4]f16);
+var panel_sum: [(K+NRX)*H]f16 align(16) = @zeros([(K+NRX)*H]f16);
+var accum_buf: [(L+1)*H + 4]f16 align(16) = @zeros([(L+1)*H + 4]f16);
+var stats = @zeros([8]u32);
+var clocks = @zeros([9]u16);
+
+const local_h_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{H}->panel_local_buf[4+i]});
+const local_o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{O}->panel_local_buf[4+i]});
+const local_all_h_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*H}->panel_local_buf[4+i]});
+const local_all_o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*O}->panel_local_buf[4+i]});
+const summed_h_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*H}->panel_sum[i]});
+const summed_o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{K*O}->panel_sum[i]});
+const accum_all_h_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*H}->accum_buf[4+i]});
+const accum_all_o_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*O}->accum_buf[4+i]});
+const pre_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*H}->pre[i]});
+const logits_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{L*O}->logits[i]});
+
+const word_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{TX_WORDS}->packet_tx[i]});
+const header_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{2}->header_tag[i]});
+const packet_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{TX_WORDS}->packet_tx[i]});
+const rx = @get_dsd(fabin_dsd, .{.extent=2, .input_queue=mp.mp_input_queue, .simd_mode=.{.simd_off=true}});
+const tx = @get_dsd(fabout_dsd, .{.extent=1, .output_queue=mp.mp_output_queue, .simd_mode=.{.simd_off=true}});
+
+const row_in_color = if (even_column) @get_color(0) else @get_color(1);
+const row_out_color = if (even_column) @get_color(1) else @get_color(0);
+const row_broadcast_color = @get_color(2);
+const row_iq = @get_input_queue(2);
+const row_oq = @get_output_queue(2);
+const broadcast_iq = @get_input_queue(4);
+const broadcast_oq = @get_output_queue(4);
+
+const row_in_w = @get_dsd(fabin_dsd, .{.extent=K*H_WORDS, .input_queue=row_iq});
+const row_out_w = @get_dsd(fabout_dsd, .{.extent=K*H_WORDS, .output_queue=row_oq});
+const row_in_h = @get_dsd(fabin_dsd, .{.extent=K*H, .input_queue=row_iq});
+const row_out_h = @get_dsd(fabout_dsd, .{.extent=K*H, .output_queue=row_oq});
+const row_in_o_w = @get_dsd(fabin_dsd, .{.extent=K*O_WORDS, .input_queue=row_iq});
+const row_out_o_w = @get_dsd(fabout_dsd, .{.extent=K*O_WORDS, .output_queue=row_oq});
+const row_in_o_h = @get_dsd(fabin_dsd, .{.extent=K*O, .input_queue=row_iq});
+const row_out_o_h = @get_dsd(fabout_dsd, .{.extent=K*O, .output_queue=row_oq});
+
+const broadcast_in = @get_dsd(fabin_dsd, .{.extent=K*H_WORDS, .input_queue=broadcast_iq});
+const broadcast_out = @get_dsd(fabout_dsd, .{.extent=K*H_WORDS, .output_queue=broadcast_oq});
+
+const up_in_color = if (even_row) @get_color(4) else @get_color(5);
+const up_out_color = if (even_row) @get_color(5) else @get_color(4);
+const down_color = @get_color(7);
+const up_iq = @get_input_queue(3);
+const up_oq = @get_output_queue(3);
+const down_iq = @get_input_queue(5);
+const down_oq = @get_output_queue(5);
+const up_in = @get_dsd(fabin_dsd, .{.extent=1, .input_queue=up_iq});
+const up_out = @get_dsd(fabout_dsd, .{.extent=1, .output_queue=up_oq});
+const down_in = @get_dsd(fabin_dsd, .{.extent=1, .input_queue=down_iq});
+const down_out = @get_dsd(fabout_dsd, .{.extent=1, .output_queue=down_oq});
+const token_dsd = @get_dsd(mem1d_dsd, .{.tensor_access=|i|{1}->barrier_token[i]});
+
+const csr_dst = @get_dsr(dsr_dest, 3);
+const csr_acc = @get_dsr(dsr_src0, 3);
+const csr_src = @get_dsr(dsr_src1, 3);
+
+var phase: u16 = 0;
+var sent: u16 = 0;
+var received: u16 = 0;
+
+fn load_csr(descriptor: anytype) void {
+  @load_to_dsr(csr_dst, descriptor);
+  @load_to_dsr(csr_acc, descriptor);
+  @load_to_dsr(csr_src, descriptor);
+}
+
+fn point_csr(address: [*]f16) void {
+  @set_dsr_base_addr(csr_dst, address);
+  @set_dsr_base_addr(csr_acc, address);
+}
+
+fn reduce_row_h() void {
+  const local_w = @set_dsd_base_addr(@set_dsd_length(word_dsd, K * H_WORDS), @ptrcast([*]u32, &panel_local_buf[4]));
+  if (comptime c2d_params.x.pe_max) {
+    @mov32(row_out_w, local_w);
+  } else if (comptime c2d_params.x.pe_min) {
+    @faddh(summed_h_dsd, local_all_h_dsd, row_in_h);
+  } else {
+    @faddh(row_out_h, local_all_h_dsd, row_in_h);
+  }
+  @activate(reduced_task);
+}
+
+fn reduce_row_o() void {
+  const local_w = @set_dsd_base_addr(@set_dsd_length(word_dsd, K * O_WORDS), @ptrcast([*]u32, &panel_local_buf[4]));
+  if (comptime c2d_params.x.pe_max) {
+    @mov32(row_out_o_w, local_w);
+  } else if (comptime c2d_params.x.pe_min) {
+    @faddh(summed_o_dsd, local_all_o_dsd, row_in_o_h);
+  } else {
+    @faddh(row_out_o_h, local_all_o_dsd, row_in_o_h);
+  }
+  @activate(reduced_task);
+}
+
+fn broadcast_row() void {
+  const words = if (phase == 0) K * H_WORDS else K * O_WORDS;
+  const sum_w = @set_dsd_base_addr(@set_dsd_length(word_dsd, words), @ptrcast([*]u32, &panel_sum));
+  if (comptime c2d_params.x.pe_min) {
+    @mov32(@set_dsd_length(broadcast_out, words), sum_w);
+  } else {
+    @mov32(sum_w, @set_dsd_length(broadcast_in, words));
+  }
+  @activate(shared_task);
+}
+
+fn f_run() void {
+  mp.init();
+  for (@range(u16, 4)) |i| { traffic[i] = 0; }
+  split_words[0] = 0;
+  split_words[1] = 0;
+  phase = 0;
+  for (@range(u16, 8)) |i| { stats[i] = 0; }
+  timestamp.enable_tsc();
+  timestamp.get_timestamp(@ptrcast(*[3]u16, &clocks[6]));
+  if (comptime !c2d_params.x.pe_max) {
+    @mov32(token_dsd, @set_dsd_length(row_in_w, 1));
+  }
+  if (comptime !c2d_params.x.pe_min) {
+    @mov32(@set_dsd_length(row_out_w, 1), token_dsd);
+    @mov32(token_dsd, @set_dsd_length(broadcast_in, 1));
+  } else {
+    @mov32(@set_dsd_length(broadcast_out, 1), token_dsd);
+  }
+  if (comptime bottom_row) {
+    @mov32(up_out, @as(u32, 1));
+  } else if (comptime top_row) {
+    @mov32(down_out, up_in);
+  } else {
+    @mov32(up_out, up_in);
+  }
+  if (comptime !top_row) {
+    @mov32(token_dsd, down_in);
+  }
+  timestamp.get_timestamp(@ptrcast(*[3]u16, &clocks[0]));
+  @activate(tile_task);
+}
+
+task compute_tile() void {
+  if (phase == 0) {
+    stats[4] += @as(u32, x_ptr[K] - x_ptr[0]) * @as(u32, H);
+    load_csr(local_h_dsd);
+    for (@range(u16, K)) |v| {
+      const output = @set_dsd_base_addr(local_h_dsd, @ptrcast([*]f16, &panel_local_buf[4 + v * H]));
+      var e = x_ptr[v];
+      const stop = x_ptr[v + 1];
+      if (e == stop) {
+        @fmovh(output, @as(f16, 0.0));
+      } else {
+        const first = @set_dsd_base_addr(local_h_dsd, @ptrcast([*]f16, &w0[x_col[e] * H]));
+        @fmulh(output, first, x_val[e]);
+        e += 1;
+      }
+      point_csr(@ptrcast([*]f16, &panel_local_buf[4 + v * H]));
+      while (e < stop) : (e += 1) {
+        @set_dsr_base_addr(csr_src, @ptrcast([*]f16, &w0[x_col[e] * H]));
+        @fmach(csr_dst, csr_acc, csr_src, x_val[e]);
+      }
+    }
+    reduce_row_h();
+  } else {
+    @fmovh(local_all_o_dsd, @as(f16, 0.0));
+    load_csr(local_o_dsd);
+    for (@range(u16, L)) |v| {
+      if (slots[v] != 65535) {
+        point_csr(@ptrcast([*]f16, &panel_local_buf[4 + slots[v] * O]));
+        for (@range(u16, H)) |h| {
+          const value = pre[v * H + h];
+          if (value > @as(f16, 0.0)) {
+            @set_dsr_base_addr(csr_src, @ptrcast([*]f16, &w1[h * O]));
+            @fmach(csr_dst, csr_acc, csr_src, value);
+          }
+        }
+        stats[6] += @as(u32, H) * 7;
+      }
+    }
+    reduce_row_o();
+  }
+}
+
+task reduced() void {
+  stats[1] += 1;
+  broadcast_row();
+}
+
+task shared() void {
+  stats[2] += 1;
+  pack_transmit_stream();
+  if (phase == 0) {
+    @activate(exchange_task);
+    return;
+  }
+  if (comptime bottom_row) {
+    @mov32(up_out, @as(u32, 1));
+  } else if (comptime top_row) {
+    @mov32(down_out, up_in);
+  } else {
+    @mov32(up_out, up_in);
+  }
+  if (comptime !top_row) {
+    @mov32(token_dsd, down_in);
+  }
+  @activate(exchange_task);
+}
+
+fn receive_payload() void {
+  const slot = @as(u16, header_tag[1] & 65535);
+  const count = @as(u16, header_tag[1] >> 16);
+  const width = if (phase == 0) H else O;
+  const width_words = if (phase == 0) H_WORDS else O_WORDS;
+  const payload = width_words * count;
+  @assert(count != 0 and slot + count <= NRX and payload + 1 == @as(u16, header_tag[0] & 31));
+  const base = @ptrcast([*]u32, &panel_sum[(K + slot) * width]);
+  const fifo = @set_dsd_length(rx, payload);
+  const target = @set_dsd_base_addr(@set_dsd_length(word_dsd, payload), base);
+  @mov32(target, fifo, .{});
+  traffic[3] += @as(u32, payload + 2);
+}
+
+fn pack_transmit_stream() void {
+  const width = if (phase == 0) H else O;
+  const width_words = if (phase == 0) H_WORDS else O_WORDS;
+  const copy = @set_dsd_length(word_dsd, width_words);
+  var cursor: u16 = 0;
+  @assert(counts[4 + phase] <= TX_WORDS);
+  for (@range(u16, counts[phase])) |packet| {
+    const index = phase * NPLAN + packet;
+    const offset = packet_offset[index];
+    const count = packet_count[index];
+    packet_tx[cursor] = packet_header[index];
+    packet_tx[cursor + 1] = packet_tag[index];
+    cursor += 2;
+    for (@range(u16, count)) |j| {
+      const from = @set_dsd_base_addr(copy, @ptrcast([*]u32, &panel_sum[send_slot[offset + j] * width]));
+      const to = @set_dsd_base_addr(copy, @ptrcast([*]u32, &packet_tx[cursor]));
+      @mov32(to, from);
+      cursor += width_words;
+    }
+  }
+  @assert(cursor == counts[4 + phase]);
+}
+
+task exchange() void {
+  sent = 0;
+  received = 0;
+  if (counts[phase] != 0) {
+    const length = counts[4 + phase];
+    @mov32(@set_dsd_length(tx, length), @set_dsd_length(packet_dsd, length),
+           .{.async=true, .ut_id=@get_ut_id(4), .activate=tx_task});
+  }
+  while (received < counts[2 + phase]) {
+    @mov32(header_dsd, rx);
+    receive_payload();
+    received += 1;
+    traffic[1] += 1;
+  }
+  if (sent == counts[phase]) { @activate(aggregate_task); }
+}
+
+task transmitted() void {
+  sent = counts[phase];
+  traffic[0] += @as(u32, sent);
+  traffic[2] += @as(u32, counts[4 + phase]);
+  if (received == counts[2 + phase]) { @activate(aggregate_task); }
+}
+
+task aggregate() void {
+  const width = if (phase == 0) H else O;
+  const width_words = if (phase == 0) H_WORDS else O_WORDS;
+  const vec_h = if (phase == 0) local_h_dsd else local_o_dsd;
+  const role = split_control[0];
+  load_csr(vec_h);
+  const vertices: u16 = if (role == 2) L + 1 else L;
+  for (@range(u16, vertices)) |v| {
+    const result = @set_dsd_base_addr(vec_h, @ptrcast([*]f16, &accum_buf[4 + v * width]));
+    var e = edge_ptr[v];
+    const stop = edge_ptr[v + 1];
+    if (e == stop) {
+      @fmovh(result, @as(f16, 0.0));
+    } else {
+      const first = @set_dsd_base_addr(vec_h, @ptrcast([*]f16, &panel_sum[edge_src[e] * width]));
+      @fmulh(result, first, edge_weight[e]);
+      e += 1;
+    }
+    point_csr(@ptrcast([*]f16, &accum_buf[4 + v * width]));
+    while (e < stop) : (e += 1) {
+      @set_dsr_base_addr(csr_src, @ptrcast([*]f16, &panel_sum[edge_src[e] * width]));
+      @fmach(csr_dst, csr_acc, csr_src, edge_weight[e]);
+    }
+  }
+  if (role == 2) {
+    const partial = @set_dsd_base_addr(@set_dsd_length(word_dsd, width_words), @ptrcast([*]u32, &accum_buf[4 + L * width]));
+    @mov32(@set_dsd_length(row_out_w, width_words), partial);
+    split_words[0] += @as(u32, width_words);
+  } else if (role == 3) {
+    @mov32(@set_dsd_length(row_out_w, width_words), @set_dsd_length(row_in_w, width_words));
+    split_words[0] += @as(u32, width_words);
+    split_words[1] += @as(u32, width_words);
+  } else if (role == 1) {
+    const owned = @set_dsd_base_addr(vec_h, @ptrcast([*]f16, &accum_buf[4 + split_control[1] * width]));
+    @faddh(owned, owned, @set_dsd_length(row_in_h, width));
+    split_words[1] += @as(u32, width_words);
+  }
+  if (phase == 0) {
+    @fmovh(pre_dsd, accum_all_h_dsd);
+  } else {
+    @fmovh(logits_dsd, accum_all_o_dsd);
+  }
+  stats[3] += @as(u32, received);
+  const edge_len = @as(u32, edge_ptr[L + 1] - edge_ptr[0]);
+  stats[5] += edge_len * @as(u32, if (phase == 0) H else 7);
+  stats[7] += 1;
+  if (phase == 0) {
+    phase = 1;
+    @activate(tile_task);
+  } else {
+    timestamp.get_timestamp(@ptrcast(*[3]u16, &clocks[3]));
+    timestamp.disable_tsc();
+    stats[0] = 0x600d;
+    sys.unblock_cmd_stream();
+  }
+}
+
+var ptr_x_ptr: [*]u16 = &x_ptr;
+var ptr_x_col: [*]u16 = &x_col;
+var ptr_x_val: [*]f16 = &x_val;
+var ptr_w0: [*]f16 = &w0;
+var ptr_w1: [*]f16 = &w1;
+var ptr_edge_ptr: [*]u16 = &edge_ptr;
+var ptr_split_control: [*]u16 = &split_control;
+var ptr_split_words: [*]u32 = &split_words;
+var ptr_edge_src: [*]u16 = &edge_src;
+var ptr_edge_weight: [*]f16 = &edge_weight;
+var ptr_slots: [*]u16 = &slots;
+var ptr_send_slot: [*]u16 = &send_slot;
+var ptr_packet_header: [*]u32 = &packet_header;
+var ptr_packet_tag: [*]u32 = &packet_tag;
+var ptr_packet_offset: [*]u16 = &packet_offset;
+var ptr_packet_count: [*]u16 = &packet_count;
+var ptr_counts: [*]u16 = &counts;
+var ptr_traffic: [*]u32 = &traffic;
+var ptr_pre: [*]f16 = &pre;
+var ptr_logits: [*]f16 = &logits;
+var ptr_panel_sum: [*]f16 = &panel_sum;
+var ptr_stats: [*]u32 = &stats;
+var ptr_clocks: [*]u16 = &clocks;
+
+comptime {
+  @initialize_queue(up_iq, .{.color=up_in_color});
+  @initialize_queue(up_oq, .{.color=up_out_color});
+  @initialize_queue(down_iq, .{.color=down_color});
+  @initialize_queue(down_oq, .{.color=down_color});
+  @set_local_color_config(up_in_color, .{.routes=.{.rx=.{SOUTH}, .tx=.{RAMP}}});
+  @set_local_color_config(up_out_color, .{.routes=.{.rx=.{RAMP}, .tx=.{NORTH}}});
+  if (top_row) {
+    @set_local_color_config(down_color, .{.routes=.{.rx=.{RAMP}, .tx=.{SOUTH}}});
+  } else if (bottom_row) {
+    @set_local_color_config(down_color, .{.routes=.{.rx=.{NORTH}, .tx=.{RAMP}}});
+  } else {
+    @set_local_color_config(down_color, .{.routes=.{.rx=.{NORTH}, .tx=.{RAMP,SOUTH}}});
+  }
+  @initialize_queue(row_iq, .{.color=row_in_color});
+  @initialize_queue(row_oq, .{.color=row_out_color});
+  @initialize_queue(broadcast_iq, .{.color=row_broadcast_color});
+  @initialize_queue(broadcast_oq, .{.color=row_broadcast_color});
+  @set_local_color_config(row_in_color, .{.routes=.{.rx=.{EAST}, .tx=.{RAMP}}});
+  @set_local_color_config(row_out_color, .{.routes=.{.rx=.{RAMP}, .tx=.{WEST}}});
+  if (c2d_params.x.pe_min) {
+    @set_local_color_config(row_broadcast_color, .{.routes=.{.rx=.{RAMP}, .tx=.{EAST}}});
+  } else if (c2d_params.x.pe_max) {
+    @set_local_color_config(row_broadcast_color, .{.routes=.{.rx=.{WEST}, .tx=.{RAMP}}});
+  } else {
+    @set_local_color_config(row_broadcast_color, .{.routes=.{.rx=.{WEST}, .tx=.{RAMP,EAST}}});
+  }
+  @bind_local_task(compute_tile, tile_task);
+  @bind_local_task(reduced, reduced_task);
+  @bind_local_task(shared, shared_task);
+  @bind_local_task(exchange, exchange_task);
+  @bind_local_task(transmitted, tx_task);
+  @bind_local_task(aggregate, aggregate_task);
+  @export_symbol(ptr_x_ptr, "x_ptr");
+  @export_symbol(ptr_x_col, "x_col");
+  @export_symbol(ptr_x_val, "x_val");
+  @export_symbol(ptr_w0, "w0");
+  @export_symbol(ptr_w1, "w1");
+  @export_symbol(ptr_edge_ptr, "edge_ptr");
+  @export_symbol(ptr_split_control, "split_control");
+  @export_symbol(ptr_split_words, "split_words");
+  @export_symbol(ptr_edge_src, "edge_src");
+  @export_symbol(ptr_edge_weight, "edge_weight");
+  @export_symbol(ptr_slots, "slots");
+  @export_symbol(ptr_send_slot, "send_slot");
+  @export_symbol(ptr_packet_header, "packet_header");
+  @export_symbol(ptr_packet_tag, "packet_tag");
+  @export_symbol(ptr_packet_offset, "packet_offset");
+  @export_symbol(ptr_packet_count, "packet_count");
+  @export_symbol(ptr_counts, "counts");
+  @export_symbol(ptr_traffic, "traffic");
+  @export_symbol(ptr_pre, "pre");
+  @export_symbol(ptr_logits, "logits");
+  @export_symbol(ptr_panel_sum, "panel_sum");
+  @export_symbol(ptr_stats, "stats");
+  @export_symbol(ptr_clocks, "clocks");
+  @export_symbol(f_run);
+}
