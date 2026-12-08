@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "cora-sharded-training-t1-c16r64-20261208-r001",
+  "description": "Run 50 epochs of 2D column-sharded resident Cora GCN training (T1 general A(XW0)+X^T(A^T D0)) on 16x64 (1024 PEs).",
+  "steps": [
+    {
+      "name": "compile",
+      "kind": "appliance",
+      "script": "validations/cora-sharded-training/appliance.py",
+      "args": [
+        "validations/cora-sharded-training/cases/t1-c16r64",
+        "{output}/compile",
+        "--compile-only"
+      ]
+    },
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/cora-sharded-training/appliance.py",
+      "args": [
+        "validations/cora-sharded-training/cases/t1-c16r64",
+        "{output}/measure",
+        "--compiled",
+        "{output}/compile"
+      ]
+    }
+  ]
+}
