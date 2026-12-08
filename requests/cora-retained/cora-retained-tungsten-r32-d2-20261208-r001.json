@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "cora-retained-tungsten-r32-d2-20261208-r001",
+  "description": "Tungsten computes 64 full Cora inferences on 32 replicas. Measure a device-resident batch of full Cora GCN requests on one origin PE clock; return every keyed FP32 logit and check it against the independent E233 FP64 reference.",
+  "steps": [
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/cora-retained/cora-replicas/csl/retained_appliance.py",
+      "args": [
+        "tungsten",
+        "validations/cora-retained/cases/tungsten-r32-d2",
+        "validations/cora-retained/tensors.npz",
+        "{output}/measure"
+      ]
+    }
+  ]
+}
