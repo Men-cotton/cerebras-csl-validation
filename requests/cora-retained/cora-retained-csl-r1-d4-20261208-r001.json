@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "cora-retained-csl-r1-d4-20261208-r001",
+  "description": "CSL computes 4 full Cora inferences on 1 replica. Measure a device-resident batch of full Cora GCN requests on one origin PE clock; return every keyed FP32 logit and check it against the independent E233 FP64 reference.",
+  "steps": [
+    {
+      "name": "compile",
+      "kind": "appliance",
+      "script": "validations/cora-retained/cora-replicas/csl/retained_appliance.py",
+      "args": [
+        "csl",
+        "validations/cora-retained/cases/csl-r1-d4",
+        "validations/cora-retained/tensors.npz",
+        "{output}/compile",
+        "--depth",
+        "4",
+        "--compile-only"
+      ]
+    },
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/cora-retained/cora-replicas/csl/retained_appliance.py",
+      "args": [
+        "csl",
+        "validations/cora-retained/cases/csl-r1-d4",
+        "validations/cora-retained/tensors.npz",
+        "{output}/measure",
+        "--depth",
+        "4",
+        "--compiled",
+        "{output}/compile"
+      ]
+    }
+  ]
+}
