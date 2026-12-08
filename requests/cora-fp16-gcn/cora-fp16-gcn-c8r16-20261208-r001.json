@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "cora-fp16-gcn-c8r16-20261208-r001",
+  "description": "Run packed-wavelet FP16 full-Cora GCN inference on 8x16 (128 PEs), 1 warmup + 5 timed runs.",
+  "steps": [
+    {
+      "name": "compile",
+      "kind": "appliance",
+      "script": "validations/cora-fp16-gcn/appliance.py",
+      "args": [
+        "validations/cora-fp16-gcn/cases/c8r16",
+        "{output}/compile",
+        "--compile-only"
+      ]
+    },
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/cora-fp16-gcn/appliance.py",
+      "args": [
+        "validations/cora-fp16-gcn/cases/c8r16",
+        "{output}/measure",
+        "--compiled",
+        "{output}/compile",
+        "--warmup",
+        "1",
+        "--runs",
+        "5"
+      ]
+    }
+  ]
+}
