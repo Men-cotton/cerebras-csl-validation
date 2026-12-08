@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "cora-sharded-training-t2-c16r64-20261208-r001",
+  "description": "Run 50 epochs of factor-collapsed resident Cora GCN training (T2 (AX)W0+(AX)^T D0) on 16x64 (1024 PEs).",
+  "steps": [
+    {
+      "name": "compile",
+      "kind": "appliance",
+      "script": "validations/cora-sharded-training/appliance.py",
+      "args": [
+        "validations/cora-sharded-training/cases/t2-c16r64",
+        "{output}/compile",
+        "--compile-only"
+      ]
+    },
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/cora-sharded-training/appliance.py",
+      "args": [
+        "validations/cora-sharded-training/cases/t2-c16r64",
+        "{output}/measure",
+        "--compiled",
+        "{output}/compile"
+      ]
+    }
+  ]
+}
