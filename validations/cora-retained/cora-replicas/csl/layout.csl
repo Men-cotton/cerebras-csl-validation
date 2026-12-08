@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// H064: full-row feature shards and column-shared source panels.
+param MEMCPYH2D_DATA_1_ID: i16;
+param MEMCPYD2H_DATA_1_ID: i16;
+param NX: u16;
+param DEPTH: u16 = 0;
+param NY: u16;
+param C: u16;
+param R: u16;
+param K: u16;
+param L: u16;
+param FW: u16;
+param H: u16;
+param O: u16;
+param T: u16;
+param MX: u16;
+param MG: u16;
+param COMPACT: u16;
+param U: u16;
+const memcpy = @import_module("<memcpy/get_params>", .{.width=C*NX, .height=R*NY, .MEMCPYH2D_1=MEMCPYH2D_DATA_1_ID, .MEMCPYD2H_1=MEMCPYD2H_DATA_1_ID});
+const c2d = @import_module("<collectives_2d/params>");
+
+// One control hop connects successive region roots. Interior routers only
+// forward the word. The final root returns a single acknowledgement to (0,0).
+fn connect_roots(x0: u16, y0: u16, x1: u16, y1: u16, link: color) void {
+  var x = x0;
+  var y = y0;
+  var rx: direction = RAMP;
+  while (x != x1 or y != y1) {
+    var tx: direction = NORTH;
+    if (x < x1) { tx = EAST; } else if (x > x1) { tx = WEST; }
+    else if (y < y1) { tx = SOUTH; }
+    @set_color_config(x, y, link, .{.routes=.{.rx=.{rx}, .tx=.{tx}}});
+    if (tx == EAST) { x += 1; rx = WEST; }
+    else if (tx == WEST) { x -= 1; rx = EAST; }
+    else if (tx == SOUTH) { y += 1; rx = NORTH; }
+    else { y -= 1; rx = SOUTH; }
+  }
+  @set_color_config(x, y, link, .{.routes=.{.rx=.{rx}, .tx=.{RAMP}}});
+}
+
+fn root_x(position: u16) u16 {
+  const column = position % NX;
+  return C * (if ((position/NX)%2 == 0) column else NX-1-column);
+}
+
+layout {
+  @set_rectangle(C*NX, R*NY);
+  @comptime_assert(NX > 0 and NY > 0 and C%2 == 0 and R%2 == 0);
+  @comptime_assert(C >= 2 and R >= 2 and (T == 4 or T == 8 or T == 16));
+  @comptime_assert(COMPACT <= 1 and U >= 1 and U <= K and (COMPACT == 1 or U == K));
+  for (@range(u16, C*NX)) |x| {
+    for (@range(u16, R*NY)) |y| {
+      var cp = c2d.get_params(x%C, y%R, .{
+        .x_colors=.{@get_color(0), @get_color(1)},
+        .x_entrypoints=.{@get_local_task_id(8), @get_local_task_id(9)},
+        .y_colors=.{@get_color(4), @get_color(5)},
+        .y_entrypoints=.{@get_local_task_id(10), @get_local_task_id(11)}
+      });
+      // The SDK defaults to the full memcpy rectangle. End each collective locally.
+      cp.x.NUM_PES = C;
+      cp.x.pe_max = x%C == C-1;
+      cp.y.NUM_PES = R;
+      cp.y.pe_max = y%R == R-1;
+      const root_col = x/C;
+      const root_row = y/R;
+      const position = root_row*NX + (if (root_row%2 == 0) root_col else NX-1-root_col);
+      @set_tile_code(x, y, "pe.csl", .{
+        .ROOT_POSITION=position, .ROOT_COUNT=NX*NY, .IS_ROOT=(x%C == 0 and y%R == 0),
+        .NX=NX, .DEPTH=DEPTH, .memcpy_params=memcpy.get_params(x), .c2d_params=cp,
+        .C=C,.R=R,.K=K,.L=L,.FW=FW,.H=H,.O=O,.T=T,.MX=MX,.MG=MG,.COMPACT=COMPACT,.U=U
+      });
+    }
+  }
+  @export_name("x_ptr", [*]u16, true);
+  @export_name("x_col", [*]u16, true);
+  @export_name("x_val", [*]f32, true);
+  @export_name("w0", [*]f32, true);
+  @export_name("w1", [*]f32, true);
+  @export_name("g_ptr", [*]u16, true);
+  @export_name("g_src", [*]u16, true);
+  @export_name("g_val", [*]f32, true);
+  @export_name("slots", [*]u16, true);
+  @export_name("sender_slots", [*]u16, true);
+  @export_name("source_lengths", [*]u16, true);
+  @export_name("pre", [*]f32, true);
+  if (DEPTH > 0) {
+    if (NX*NY > 1) {
+      for (@range(u16, NX*NY-1)) |i| {
+        connect_roots(root_x(i), R*(i/NX), root_x(i+1), R*((i+1)/NX), @get_color(8+i%2));
+      }
+      connect_roots(root_x(NX*NY-1), R*(NY-1), 0, 0, @get_color(10));
+    }
+    @export_name("batch_clock", [*]u16, true);
+    @comptime_assert(@as(u32, NX)*@as(u32, NY)*@as(u32, DEPTH) < 1048576);
+    @comptime_assert(@as(u32, L)*@as(u32, O+1)*@as(u32, DEPTH) < 16384);
+    @export_name("vertex_ids", [*]u16, true);
+    @export_name("retained", [*]u32, true);
+  }
+  @export_name("logits", [*]f32, true);
+  @export_name("panel_sum", [*]f32, true);
+  @export_name("stats", [*]u32, true);
+  @export_name("clocks", [*]u16, true);
+  @export_name("f_arm", fn()void);
+}

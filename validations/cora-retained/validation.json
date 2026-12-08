@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "cora-retained",
+  "description": "Measure a device-resident batch of full Cora GCN requests on one origin PE clock; return every keyed FP32 logit and check it against the independent E233 FP64 reference.",
+  "entrypoints": [
+    "cora-replicas/csl/retained_appliance.py"
+  ],
+  "tests": [
+    "cora-replicas/csl",
+    "tests"
+  ]
+}

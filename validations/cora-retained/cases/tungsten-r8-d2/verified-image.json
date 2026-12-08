@@ -1,0 +1,60 @@
+{
+  "hardware_elf_sha256": "8997deba8baf452c773ff6df6b4a451b14734c253eff67f2848ad17ebc7594c5",
+  "source_inputs_sha256": "31f002e13b338138af478d003b5635d6af3f85711e991b24ba348eb7e915a9c2",
+  "origins": [
+    [
+      0,
+      0
+    ],
+    [
+      16,
+      0
+    ],
+    [
+      0,
+      36
+    ],
+    [
+      16,
+      36
+    ],
+    [
+      0,
+      72
+    ],
+    [
+      16,
+      72
+    ],
+    [
+      0,
+      108
+    ],
+    [
+      16,
+      108
+    ]
+  ],
+  "feature_scales": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "verified_segments": 136,
+  "verified_bytes": 37969920,
+  "active_packet_headers_per_replica": [
+    8588,
+    8588,
+    8588,
+    8588,
+    8588,
+    8588,
+    8588,
+    8588
+  ]
+}

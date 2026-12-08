@@ -1,0 +1,72 @@
+{
+  "params": {
+    "C": 8,
+    "COMPACT": 1,
+    "FW": 180,
+    "H": 16,
+    "K": 24,
+    "L": 3,
+    "MG": 181,
+    "MX": 92,
+    "O": 7,
+    "R": 128,
+    "T": 16,
+    "U": 13,
+    "NX": 1,
+    "NY": 1,
+    "MEMCPYH2D_DATA_1_ID": 6,
+    "MEMCPYD2H_DATA_1_ID": 7
+  },
+  "inputs": {
+    "g_ptr": [
+      385,
+      "uint16"
+    ],
+    "g_src": [
+      181,
+      "uint16"
+    ],
+    "g_val": [
+      181,
+      "float32"
+    ],
+    "sender_slots": [
+      24,
+      "uint16"
+    ],
+    "slots": [
+      3,
+      "uint16"
+    ],
+    "source_lengths": [
+      128,
+      "uint16"
+    ],
+    "w0": [
+      2880,
+      "float32"
+    ],
+    "w1": [
+      112,
+      "float32"
+    ],
+    "x_col": [
+      92,
+      "uint16"
+    ],
+    "x_ptr": [
+      25,
+      "uint16"
+    ],
+    "x_val": [
+      92,
+      "float32"
+    ]
+  },
+  "nodes": 2708,
+  "rtol": 0.0002,
+  "atol": 2e-05,
+  "base_case_sha256": "65d9167d9e51997e03b162baf63457e393a81107640a07697d5f6c79d35c8572",
+  "payload_sha256": "d5b1ebaaf80d9a823d4ef8d9c00789b9dfe4f50d3a0b9c59a92e8cf039e647dd",
+  "retained_input_profile": "canonical FP32 X; feature bits selected by request ID"
+}

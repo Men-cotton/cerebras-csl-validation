@@ -1,0 +1,24 @@
+{
+  "hardware_elf_sha256": "498786f80a572960c0f36fcb05274c1b123f64b562b8aca5ceb3d2702a7335c4",
+  "source_inputs_sha256": "31f002e13b338138af478d003b5635d6af3f85711e991b24ba348eb7e915a9c2",
+  "origins": [
+    [
+      0,
+      0
+    ],
+    [
+      16,
+      0
+    ]
+  ],
+  "feature_scales": [
+    1.0,
+    1.0
+  ],
+  "verified_segments": 34,
+  "verified_bytes": 9492480,
+  "active_packet_headers_per_replica": [
+    8588,
+    8588
+  ]
+}

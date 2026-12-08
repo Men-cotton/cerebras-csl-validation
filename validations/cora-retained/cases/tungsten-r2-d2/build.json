@@ -1,0 +1,71 @@
+{
+  "case": "cora-c16r32-t8-busy-link",
+  "params": {
+    "C": 16,
+    "R": 32,
+    "K": 90,
+    "L": 6,
+    "FW": 90,
+    "H": 16,
+    "O": 7,
+    "T": 8,
+    "MX": 173,
+    "MG": 201,
+    "U": 22,
+    "COMPACT": 1
+  },
+  "replicas": 2,
+  "calls": 2,
+  "origins": [
+    [
+      0,
+      0
+    ],
+    [
+      16,
+      0
+    ]
+  ],
+  "application": [
+    32,
+    32
+  ],
+  "input_scales": [
+    1.0,
+    1.0
+  ],
+  "input_sha256": "31f002e13b338138af478d003b5635d6af3f85711e991b24ba348eb7e915a9c2",
+  "ports_sha256": "9f078e8d6380e8e73af3dfd6f0c070c00ad7cce6357f6445e2d6a7143689c54e",
+  "original_source": {
+    "gcn.w": "75ce96c2d4f7d54e967ffc2880cc33eadf252772c4713ebd67c260925e349943",
+    "bench.paint": "8e5011f1e160c369e581ddf35c9648c28c7d120fab4c1c48d1488563c58946d3"
+  },
+  "original_elf_sha256": "70ab372e4a1a5801cc80817685c17de4098c6bef44a9d22ba6759f172b967756",
+  "checkpoint_sha256": "836c82b82871c76bb1822ace2014c9552690459a952de1b23d4399d5ecce4542",
+  "source": {
+    "bench.paint": "aca6ad8cc58fd9f93d93cc99d6b8f45c685de65ec8bbb48e9689eda73ac8f17c",
+    "gcn.w": "5018f5db0076ec7ddefd29153c5dbbcf8df87bb159fd93d05f9679eccbe405ed"
+  },
+  "roles": {
+    "simulator": {
+      "elf_sha256": "d4e6572cb058abdec4e23da5abe02851c401a055af492f6f1b5b590e41f4d4fe",
+      "fabric": [
+        32,
+        32
+      ]
+    },
+    "hardware": {
+      "elf_sha256": "498786f80a572960c0f36fcb05274c1b123f64b562b8aca5ceb3d2702a7335c4",
+      "fabric": [
+        762,
+        1172
+      ]
+    }
+  },
+  "canonical_sha256": "7bc1e8060422fb90178745d1c3e0dbfce853cbdb395ce1cf1709371eabbfa1b6",
+  "vertices": 2708,
+  "retained_clock": "origin_start_join_v1",
+  "retained_clock_root": 0,
+  "retained_depth": 2,
+  "vertex_map_sha256": "487a484b197bd6ecd50f6f5c667de31ddf905503af37d3f37e218d618f7c45da"
+}
