@@ -1,0 +1,19 @@
+{
+  "description": "Compare dense, hot75, single-rectangle and balanced source delivery on 384 products destinations using the previously validated CS-3 archive and 40 frames in one loaded runtime.",
+  "id": "ogb-products-rcm4789-repack-p32-20261211-r001",
+  "schema": 1,
+  "steps": [
+    {
+      "args": [
+        "run",
+        "--release",
+        "1ea505a791791a0f6ec1495384272243abf5d83d95725f99d326429ada73ed94",
+        "--out",
+        "{output}/run"
+      ],
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/ogb-rcm-repack/launch.py"
+    }
+  ]
+}
