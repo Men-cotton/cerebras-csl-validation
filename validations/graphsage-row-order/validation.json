@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "id": "graphsage-row-order",
+  "description": "Full Cora on one 512-PE image. Cross owner row placement with packet order and check original-ID bitwise results.",
+  "entrypoints": ["launch.py"],
+  "tests": ["tests"]
+}
