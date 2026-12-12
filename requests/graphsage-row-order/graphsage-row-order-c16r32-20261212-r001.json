@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "graphsage-row-order-c16r32-20261212-r001",
+  "description": "Cross two row maps and two packet orders for full Cora GraphSAGE. One compile and one launch, forward and reverse mode order, A/half-A/restored in each mode.",
+  "steps": [
+    {
+      "name": "compile",
+      "kind": "appliance",
+      "script": "validations/graphsage-row-order/launch.py",
+      "args": [
+        "compile",
+        "--plan",
+        "57b8b0466a732be2259daaa89c1999921c128981b91782429fe037be2b3b2990",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "name": "run",
+      "kind": "appliance",
+      "script": "validations/graphsage-row-order/launch.py",
+      "args": [
+        "run",
+        "--plan",
+        "57b8b0466a732be2259daaa89c1999921c128981b91782429fe037be2b3b2990",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
