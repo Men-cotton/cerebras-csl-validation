@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "id": "ogb-rcm-repack",
+  "description": "Compare four source transfer layouts for 384 products destinations on one 32-PE final-layer image.",
+  "entrypoints": ["launch.py"],
+  "tests": ["tests"]
+}
