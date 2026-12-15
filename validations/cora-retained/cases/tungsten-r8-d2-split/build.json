@@ -1,0 +1,107 @@
+{
+  "case": "cora-c16r32-t8-busy-link",
+  "params": {
+    "C": 16,
+    "R": 32,
+    "K": 90,
+    "L": 6,
+    "FW": 90,
+    "H": 16,
+    "O": 7,
+    "T": 8,
+    "MX": 173,
+    "MG": 201,
+    "U": 22,
+    "COMPACT": 1
+  },
+  "replicas": 8,
+  "calls": 2,
+  "origins": [
+    [
+      0,
+      0
+    ],
+    [
+      16,
+      0
+    ],
+    [
+      0,
+      36
+    ],
+    [
+      16,
+      36
+    ],
+    [
+      0,
+      72
+    ],
+    [
+      16,
+      72
+    ],
+    [
+      0,
+      108
+    ],
+    [
+      16,
+      108
+    ]
+  ],
+  "application": [
+    32,
+    140
+  ],
+  "input_scales": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "input_sha256": "31f002e13b338138af478d003b5635d6af3f85711e991b24ba348eb7e915a9c2",
+  "ports_sha256": "ee559118b3704b91f5e5a4dfa74e8c2272fd7782ff9ed7fdf7e1aeb59ebcff30",
+  "original_source": {
+    "gcn.w": "75ce96c2d4f7d54e967ffc2880cc33eadf252772c4713ebd67c260925e349943",
+    "bench.paint": "8e5011f1e160c369e581ddf35c9648c28c7d120fab4c1c48d1488563c58946d3"
+  },
+  "original_elf_sha256": "70ab372e4a1a5801cc80817685c17de4098c6bef44a9d22ba6759f172b967756",
+  "checkpoint_sha256": "836c82b82871c76bb1822ace2014c9552690459a952de1b23d4399d5ecce4542",
+  "source": {
+    "bench.paint": "72033161e411ecaef1a33b68a634e44cc19da8916d3707782f40871e2f34160c",
+    "gcn.w": "81e16764526654bc109a5910b470f1fbbd402f65aef714af1b4be71afcdcad9d"
+  },
+  "roles": {
+    "simulator": {
+      "elf_sha256": "ecd980c6efb96cda8e875e2ff20a4b5cbb7d011526e2d0a28cf179ebb333bf41",
+      "fabric": [
+        32,
+        140
+      ]
+    },
+    "hardware": {
+      "elf_sha256": "7da0fd356c8e1eb8b3f06c677c70d9bc71712f599119473ff0ee9746554e5512",
+      "fabric": [
+        762,
+        1172
+      ]
+    }
+  },
+  "canonical_sha256": "315e47f49fd242698413d8412be17c8f6d3207e960ad26e3b167fb64b13f3ad6",
+  "vertices": 2708,
+  "retained_clock": "origin_start_join_v1",
+  "retained_clock_root": 0,
+  "retained_depth": 2,
+  "vertex_map_sha256": "487a484b197bd6ecd50f6f5c667de31ddf905503af37d3f37e218d618f7c45da",
+  "request_bases": [
+    0,
+    16,
+    32,
+    48
+  ]
+}

@@ -37,17 +37,18 @@ def reference(data, nodes, request):
     return logits
 
 
-def check_frames(frames, data, nodes, requests, atol, rtol):
+def check_frames(frames, data, nodes, requests, atol, rtol, request_base=0):
     classes = data["w1"].shape[1]
     if (frames.dtype != np.dtype("<u4") or frames.ndim != 2 or frames.shape[1] != classes + 1
-            or not 0 < nodes <= min(4096, len(data["x"])) or not 0 < requests < 1 << 20):
+            or not 0 < nodes <= min(4096, len(data["x"])) or not 0 < requests < 1 << 20
+            or type(request_base) is not int or not 0 <= request_base <= (1 << 20) - requests):
         raise ValueError("invalid frame or result dimensions")
     keys = frames[:, 0]
     # The unused vertex slots in the fixed PE extent carry the reserved UINT32_MAX.
     valid = keys != 0xffffffff
     keys = keys[valid]
     order = np.argsort(keys)
-    expected = ((np.arange(requests, dtype="<u4")[:, None] << 12)
+    expected = ((np.arange(request_base, request_base + requests, dtype="<u4")[:, None] << 12)
                 | np.arange(nodes, dtype="<u4")).ravel()
     if not np.array_equal(keys[order], expected):
         raise ValueError("duplicate, missing, or unexpected (request, vertex) key")
@@ -55,7 +56,7 @@ def check_frames(frames, data, nodes, requests, atol, rtol):
     if not np.isfinite(actual).all():
         raise ValueError("non-finite logits")
     largest = 0.0
-    for request, result in enumerate(actual):
+    for request, result in enumerate(actual, start=request_base):
         expected_logits = reference(data, nodes, request)
         np.testing.assert_allclose(result, expected_logits, atol=atol, rtol=rtol,
                                    err_msg=f"FP64 logits for request {request}")
@@ -89,7 +90,9 @@ def audit(capture, bundle):
     with np.load(bundle, allow_pickle=False) as loaded:
         data = {k: loaded[k] for k in ("x", "w0", "w1", "src", "dst", "coeff")}
     result = check_frames(np.concatenate(frames), data, record["nodes"], expected*record["depth"],
-                          atol=2e-5, rtol=2e-4)
+                          atol=2e-5, rtol=2e-4, request_base=record.get("request_base", 0))
+    if "request_base" in record:
+        result["request_base"] = record["request_base"]
     # Reconstruct a rate only after every tagged output passed the FP64 audit.
     from batch_timing import window_metrics
     clock = record["device_window"]

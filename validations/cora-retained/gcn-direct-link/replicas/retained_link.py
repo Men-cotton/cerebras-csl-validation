@@ -8,18 +8,22 @@ from time import monotonic_ns
 
 import numpy as np
 
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent/"cora-replicas/csl"))
+from request_range import validate_request_base
+
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(build, artifact, out, cmaddr=None, clock_hz=None, sim_threads=1):
+def run(build, artifact, out, cmaddr=None, clock_hz=None, sim_threads=1, request_base=None):
     from cerebras.sdk.runtime.sdkruntimepybind import (
         SdkCompileArtifacts, SdkRuntime, SdkTarget, SimfabConfig, get_platform)
 
     desc = json.loads(build.read_text())
     if desc.get("retained_clock") != "origin_start_join_v1":
         raise ValueError("retained firmware must use the global launch and join protocol")
+    validate_request_base(desc, request_base)
     depth = desc["retained_depth"]
     n = desc["replicas"]
     p = desc["params"]
@@ -55,12 +59,12 @@ def run(build, artifact, out, cmaddr=None, clock_hz=None, sim_threads=1):
         rx, tx = ports[desc.get("retained_clock_root", 0)]
         pending = rt.receive(tx, response, len(response), nonblock=True)
         start = monotonic_ns()
-        rt.send(rx, np.array([1], "<u4"), 1, nonblock=False)
+        token = 1 if request_base is None else (request_base << 16) | 1
+        rt.send(rx, np.array([token], "<u4"), 1, nonblock=False)
         rt.task_wait(pending)
         stop = monotonic_ns()
         if response[:2].tolist() != [1, n]:
             raise ValueError("incorrect global completion or contributor count")
-        sys.path.append(str(Path(__file__).resolve().parents[2]/"cora-replicas/csl"))
         from batch_timing import window_metrics
         timing = window_metrics(response[2:], n*depth, clock_hz)
         width = p["C"]*p["R"]*p["L"]*(p["O"]+1)*depth
@@ -83,6 +87,8 @@ def run(build, artifact, out, cmaddr=None, clock_hz=None, sim_threads=1):
                   classes=p["O"], build_sha256=sha(build), frame_files=files,
                   worker_sha256=sha(Path(__file__)), host_release_to_receipt_ns=stop-start,
                   device_window={k: v for k, v in timing.items() if k in ("start_tsc", "end_tsc", "clock_hz")})
+    if request_base is not None:
+        record["request_base"] = request_base
     (out/"window.json").write_text(json.dumps(record, indent=2, allow_nan=False)+"\n")
 
 
@@ -91,7 +97,8 @@ if __name__ == "__main__":
     for name in ("build", "artifact", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--cmaddr")
+    parser.add_argument("--request-base", type=int)
     parser.add_argument("--clock-hz", type=float, help="verified TSC frequency for this execution")
     parser.add_argument("--sim-threads", type=int, default=1)
     args = parser.parse_args()
-    run(args.build, args.artifact, args.output, args.cmaddr, args.clock_hz, args.sim_threads)
+    run(args.build, args.artifact, args.output, args.cmaddr, args.clock_hz, args.sim_threads, args.request_base)

@@ -8,6 +8,7 @@ import numpy as np
 from batch_timing import window_metrics
 from retained_appliance import compiled_image, verify_return
 from retained import check_frames, reference, sha
+from request_range import validate_request_base
 
 
 class RetainedOutputTest(unittest.TestCase):
@@ -38,8 +39,47 @@ class RetainedOutputTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.check(self.frames)
 
+    def test_nonzero_range_requires_global_keys_and_global_feature_gains(self):
+        # Feature 4 must double for requests 16 and 17, independently of bit 0.
+        data = dict(self.data, x=np.pad(self.data["x"], ((0, 0), (0, 3))),
+                    w0=np.zeros((5, 2), dtype=np.float32))
+        data["x"][:, 4] = [2, 3]
+        data["w0"][[0, 4], :] = np.eye(2, dtype=np.float32)
+        frames = self.frames.copy()
+        for i in range(2):
+            block = frames[i*2:i*2+2]
+            block[:, 0] = ((16+i) << 12) + np.arange(2)
+            block[:, 1:] = reference(data, 2, 16+i).astype("<f4").view("<u4")
+        np.testing.assert_array_equal(frames[:2, 2].view("<f4"), [4., 6.])
+        self.assertEqual(check_frames(frames, data, 2, 2, 2e-5, 2e-4, request_base=16)["verified_rows"], 4)
+        with self.assertRaisesRegex(ValueError, "unexpected"):
+            check_frames(frames, data, 2, 2, 2e-5, 2e-4, request_base=0)
+        frames[:2, 1:] = reference(data, 2, 0).astype("<f4").view("<u4")
+        with self.assertRaises(AssertionError):
+            check_frames(frames, data, 2, 2, 2e-5, 2e-4, request_base=16)
+
 
 class PhysicalReturnContractTest(unittest.TestCase):
+    def test_supported_bases(self):
+        build = dict(request_bases=[0, 16, 32, 48], replicas=8, retained_depth=2)
+        for base in build["request_bases"]:
+            validate_request_base(build, base)
+        for base in (None, False, -16, 1, 64):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, "request base"):
+                validate_request_base(build, base)
+        with self.assertRaisesRegex(ValueError, "request base"):
+            validate_request_base({}, 16)
+        with self.assertRaisesRegex(ValueError, "split image"):
+            validate_request_base(dict(build, replicas=32), 16)
+
+    def test_submitted_base_binds_return(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory)
+            for record in ({}, {"request_base": 0}):
+                (capture/"window.json").write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, "request_base"):
+                    verify_return(capture, {"request_base": 16}, None)
+
     def test_separate_compile_and_run(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)

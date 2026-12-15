@@ -27,3 +27,23 @@ class SubmittedCases(unittest.TestCase):
                     self.assertEqual(verified['hardware_elf_sha256'], build['roles']['hardware']['elf_sha256'])
                     self.assertEqual(verified['active_packet_headers_per_replica'], [8588]*n)
                     self.assertEqual(verified['verified_segments'], 17*n)
+
+    def test_split_image_and_original_request_coverage(self):
+        case = family/'cases/tungsten-r8-d2-split'
+        original = json.loads((family/'cases/tungsten-r32-d2/build.json').read_text())
+        build = json.loads((case/'build.json').read_text())
+        verified = json.loads((case/'verified-image.json').read_text())
+        self.assertEqual(build['replicas'], 8)
+        self.assertEqual(build['retained_depth'], 2)
+        for key in ('input_sha256', 'checkpoint_sha256', 'vertex_map_sha256'):
+            self.assertEqual(build[key], original[key])
+        self.assertEqual(verified['hardware_elf_sha256'], build['roles']['hardware']['elf_sha256'])
+        self.assertEqual(verified['active_packet_headers_per_replica'], [8588]*8)
+        self.assertEqual(verified['verified_segments'], 17*8)
+        ids = []
+        for base in build['request_bases']:
+            contract = expected_capture('tungsten', case, None, base)
+            self.assertEqual(contract['request_base'], base)
+            count = contract['replicas'] * contract['depth']
+            ids.extend(range(base, base+count))
+        self.assertEqual(ids, list(range(original['replicas'] * original['retained_depth'])))

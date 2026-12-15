@@ -7,13 +7,16 @@ from pathlib import Path
 import shutil
 
 from retained import audit, sha
+from request_range import validate_request_base
 
 HERE = Path(__file__).resolve().parent
 TUNGSTEN = HERE.parents[1]/"gcn-direct-link/replicas"
 
 
-def expected_capture(backend, case, depth):
+def expected_capture(backend, case, depth, request_base=None):
     if backend == "csl":
+        if request_base is not None:
+            raise ValueError("CSL does not support a request base")
         cfg = json.loads((case/"config.json").read_text())
         p = cfg["params"]
         data_digest = sha(case/"payload.npz")
@@ -25,6 +28,7 @@ def expected_capture(backend, case, depth):
                        worker_sha256=sha(HERE/"retained_worker.py"))
     else:
         desc = json.loads((case/"build.json").read_text())
+        validate_request_base(desc, request_base)
         p = desc["params"]
         if (sha(case/"hardware/out/program.elf") != desc["roles"]["hardware"]["elf_sha256"]
                 or sha(case/"hardware/out/out_port_map.json") != desc["ports_sha256"]):
@@ -33,6 +37,8 @@ def expected_capture(backend, case, depth):
         n, nodes = desc["replicas"], desc["vertices"]
         details = dict(backend="Tungsten hardware", build_sha256=sha(case/"build.json"),
                        worker_sha256=sha(TUNGSTEN/"retained_link.py"))
+    if request_base is not None:
+        details["request_base"] = request_base
     return dict(**details, replicas=n, depth=depth, nodes=nodes, classes=p["O"],
                 frames_per_region=depth*p["C"]*p["R"]*p["L"])
 
@@ -67,6 +73,7 @@ def run(args):
     out.mkdir(parents=True, exist_ok=False)
     options = dict(mgmt_namespace=args.namespace, resource_cpu=1000,
                    resource_mem=8 << 30, disable_version_check=False)
+    contract = expected_capture(args.backend, args.input.resolve(), args.depth, args.request_base)
     if args.backend == "csl":
         if args.depth is None or args.depth < 1:
             raise ValueError("give --depth for a CSL compile")
@@ -110,9 +117,10 @@ def run(args):
         for name in ("program.elf", "out_port_map.json"):
             shutil.copyfile(build/"hardware/out"/name, image/"out"/name)
         image_hash = sha(image/"out/program.elf")
-        inputs = [TUNGSTEN/"retained_link.py", build/"build.json"]
+        inputs = [TUNGSTEN/"retained_link.py", build/"build.json", HERE/"request_range.py"]
         command = "cs_python retained_link.py build.json out capture --cmaddr %CMADDR%"
-    contract = expected_capture(args.backend, args.input.resolve(), args.depth)
+        if args.request_base is not None:
+            command += f" --request-base {args.request_base}"
     (out/"submitted-contract.json").write_text(json.dumps(dict(**contract, image_sha256=image_hash,
                                                  clock_hz=args.clock_hz), indent=2)+"\n")
     if args.clock_hz:
@@ -148,6 +156,7 @@ if __name__ == "__main__":
     parser.add_argument("oracle", type=Path, help="original E233 tensor archive")
     parser.add_argument("output", type=Path, help="new output directory")
     parser.add_argument("--depth", type=int)
+    parser.add_argument("--request-base", type=int)
     compile_mode = parser.add_mutually_exclusive_group()
     compile_mode.add_argument("--compile-only", action="store_true", help="return after saving the CSL compile artifact")
     compile_mode.add_argument("--compiled", type=Path, help="launch a previous --compile-only artifact")
