@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-cora-cut512-20261215-r001",
+  "description": "One CS-3 compile and one loaded GraphSAGE cora-cut512 inference session with FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "compile",
+        "p512",
+        "--release",
+        "e3ae33e2bf95175861c7f963189f5bf66eeb2e4bd5c05c186e2d4874579e1b71",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "run",
+        "p512",
+        "--release",
+        "e3ae33e2bf95175861c7f963189f5bf66eeb2e4bd5c05c186e2d4874579e1b71",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
