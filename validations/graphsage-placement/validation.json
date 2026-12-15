@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "id": "graphsage-placement",
+  "description": "GraphSAGE ownership and transport on Cora and products RCM 4789",
+  "entrypoints": ["launch.py"],
+  "tests": ["tests"]
+}

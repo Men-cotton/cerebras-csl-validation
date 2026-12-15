@@ -1,0 +1,11 @@
+{
+  "prod0": {
+    "family": "products",
+    "params": "P:32,DEPTH:0",
+    "worker": [
+      "worker.py",
+      "--repeats",
+      "4"
+    ]
+  }
+}

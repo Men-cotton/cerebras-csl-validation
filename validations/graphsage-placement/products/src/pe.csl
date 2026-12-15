@@ -1,0 +1,155 @@
+// Final layer, products RCM 4789. Eastbound adds follow the original CSR
+// occurrence order. Each westbound broadcast returns six sums per owner.
+param memcpy_params;
+param P: u16;
+param X: u16;
+param DEPTH: u16;
+const sys = @import_module("<memcpy/memcpy>", memcpy_params);
+const ts = @import_module("<time>");
+const D: u16 = 128;
+const F: u16 = 16;
+const Q: u16 = 48;
+const R: u16 = 12;
+const B: u16 = R / 2;
+const M: u16 = P * B;
+const N: u16 = P * R;
+const E: u16 = 1544;
+const Addr = [*]f32;
+
+var features: [(D+R)*F]f32;
+var inverse: [R]f32;
+var weights: [(2*F+1)*Q]f32;
+var csr: [(N+E)/2]u32;
+var reply: [9+R*Q]u32;
+var stamp: [3]u16;
+var sums: [M*F]f32;
+var owned: [R*F]f32;
+var storage = @zeros([if (DEPTH == 0) F else DEPTH*F]f32);
+const incoming = @allocate_fifo(storage);
+
+const vec = @get_dsd(mem1d_dsd, .{.base_address=&sums, .extent=F});
+const block_dsd = @get_dsd(mem1d_dsd, .{.base_address=&sums, .extent=M*F});
+const qvec = @get_dsd(mem1d_dsd, .{.base_address=&weights, .extent=Q});
+const partial_in = @get_dsd(fabin_dsd, .{.extent=F, .input_queue=@get_input_queue(2)});
+const partial_out = @get_dsd(fabout_dsd, .{.extent=F, .output_queue=@get_output_queue(2)});
+const result_in = @get_dsd(fabin_dsd, .{.extent=M*F, .input_queue=@get_input_queue(3)});
+const result_out = @get_dsd(fabout_dsd, .{.extent=M*F, .output_queue=@get_output_queue(3)});
+const dst = @get_dsr(dsr_dest, 1);
+const src0 = @get_dsr(dsr_src0, 1);
+const src1 = @get_dsr(dsr_src1, 1);
+
+fn clock(offset:u16) void {
+  ts.get_timestamp(&stamp);
+  for (@range(u16, 3)) |i| { reply[offset+i] = @as(u32, stamp[i]); }
+}
+
+fn aggregate() void {
+  const indices = @ptrcast([*]u16, &csr[0]);
+  var edge: u16 = 0;
+  @load_to_dsr(dst, vec);
+  @load_to_dsr(src0, vec);
+  @load_to_dsr(src1, vec);
+  for (@range(u16, 2)) |batch| {
+    if (X > 0 and DEPTH > 0) {
+      @mov32(incoming, @set_dsd_length(partial_in, M*F), .{.async=true, .ut_id=@get_ut_id(2)});
+    }
+    for (@range(u16, M)) |row| {
+      const address = @ptrcast(Addr, &sums[row*F]);
+      const acc = @set_dsd_base_addr(vec, address);
+      if (X == 0) {
+        @fmovs(acc, 0.0);
+      } else if (DEPTH == 0) {
+        @mov32(acc, partial_in);
+      } else {
+        @mov32(acc, incoming);
+      }
+      @set_dsr_base_addr(dst, address);
+      @set_dsr_base_addr(src0, address);
+      const end = indices[batch*M+row];
+      while (edge < end) : (edge += 1) {
+        const source = indices[N+edge];
+        @set_dsr_base_addr(src1, @ptrcast(Addr, &features[source*F]));
+        @fadds(dst, src0, src1);
+      }
+      if (X < P-1) { @mov32(partial_out, acc); }
+    }
+    // Drain the entire forward batch before waiting for return traffic.
+    // No receiver can block a sender that still owes it a forward row.
+    if (X == P-1) { @mov32(result_out, block_dsd); }
+    else { @mov32(block_dsd, result_in); }
+    const slice = @set_dsd_length(vec, B*F);
+    @mov32(@set_dsd_base_addr(slice, @ptrcast(Addr, &owned[batch*B*F])),
+           @set_dsd_base_addr(slice, @ptrcast(Addr, &sums[X*B*F])));
+  }
+}
+
+// Match the dense classifier's order, including its bias and padded class.
+fn classify() void {
+  const bias = @set_dsd_base_addr(qvec, @ptrcast(Addr, &weights[2*F*Q]));
+  @load_to_dsr(dst, qvec);
+  @load_to_dsr(src0, qvec);
+  @load_to_dsr(src1, qvec);
+  for (@range(u16, R)) |row| {
+    const to = @ptrcast(Addr, &reply[9+row*Q]);
+    @fmovs(@set_dsd_base_addr(qvec, to), bias);
+    @set_dsr_base_addr(dst, to);
+    @set_dsr_base_addr(src0, to);
+    for (@range(u16, F)) |ch| {
+      const a = features[(D+row)*F+ch];
+      const b = owned[row*F+ch] * inverse[row];
+      if (a != 0.0) {
+        @set_dsr_base_addr(src1, @ptrcast(Addr, &weights[ch*Q]));
+        @fmacs(dst, src0, src1, a);
+      }
+      if (b != 0.0) {
+        @set_dsr_base_addr(src1, @ptrcast(Addr, &weights[(F+ch)*Q]));
+        @fmacs(dst, src0, src1, b);
+      }
+    }
+  }
+}
+
+fn infer() void {
+  ts.enable_tsc();
+  clock(0);
+  aggregate();
+  clock(3);
+  classify();
+  clock(6);
+  ts.disable_tsc();
+  sys.unblock_cmd_stream();
+}
+
+var pfeatures: [*]f32 = &features;
+var pinverse: [*]f32 = &inverse;
+var pweights: [*]f32 = &weights;
+var pcsr: [*]u32 = &csr;
+var preply: [*]u32 = &reply;
+comptime {
+  const east_in = if (X % 2 == 0) @get_color(1) else @get_color(0);
+  const east_out = if (X % 2 == 0) @get_color(0) else @get_color(1);
+  const west = @get_color(2);
+  if (X > 0) {
+    @initialize_queue(@get_input_queue(2), .{.color=east_in});
+    @set_local_color_config(east_in, .{.routes=.{.rx=.{WEST}, .tx=.{RAMP}}});
+  }
+  if (X < P-1) {
+    @initialize_queue(@get_output_queue(2), .{.color=east_out});
+    @set_local_color_config(east_out, .{.routes=.{.rx=.{RAMP}, .tx=.{EAST}}});
+    @initialize_queue(@get_input_queue(3), .{.color=west});
+    if (X == 0) {
+      @set_local_color_config(west, .{.routes=.{.rx=.{EAST}, .tx=.{RAMP}}});
+    } else {
+      @set_local_color_config(west, .{.routes=.{.rx=.{EAST}, .tx=.{RAMP, WEST}}});
+    }
+  } else {
+    @initialize_queue(@get_output_queue(3), .{.color=west});
+    @set_local_color_config(west, .{.routes=.{.rx=.{RAMP}, .tx=.{WEST}}});
+  }
+  @export_symbol(pfeatures, "features");
+  @export_symbol(pinverse, "inverse");
+  @export_symbol(pweights, "weights");
+  @export_symbol(pcsr, "csr");
+  @export_symbol(preply, "reply");
+  @export_symbol(infer);
+}

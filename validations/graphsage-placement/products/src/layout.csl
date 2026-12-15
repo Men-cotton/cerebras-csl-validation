@@ -1,0 +1,21 @@
+param P: u16;
+param DEPTH: u16;
+
+const memcpy = @import_module("<memcpy/get_params>", .{.width=P, .height=1});
+
+layout {
+  @comptime_assert(P == 32);
+  @comptime_assert(DEPTH == 0 or DEPTH == 1 or DEPTH == 2 or DEPTH == 4);
+  @set_rectangle(P, 1);
+  for (@range(u16, P)) |x| {
+    @set_tile_code(x, 0, "pe.csl", .{
+      .memcpy_params = memcpy.get_params(x), .X = x, .P = P, .DEPTH = DEPTH
+    });
+  }
+  @export_name("features", [*]f32, true);
+  @export_name("inverse", [*]f32, true);
+  @export_name("weights", [*]f32, true);
+  @export_name("csr", [*]u32, true);
+  @export_name("reply", [*]u32, true);
+  @export_name("infer", fn()void);
+}
