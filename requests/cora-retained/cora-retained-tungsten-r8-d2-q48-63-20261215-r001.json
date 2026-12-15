@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "cora-retained-tungsten-r8-d2-q48-63-20261215-r001",
+  "description": "Run full Cora requests 48 through 63 on eight Tungsten replicas at depth two. Verify the keyed logits for every vertex against E233 FP64 and retain the independent batch clock.",
+  "steps": [
+    {
+      "name": "measure",
+      "kind": "appliance",
+      "script": "validations/cora-retained/cora-replicas/csl/retained_appliance.py",
+      "args": [
+        "tungsten",
+        "validations/cora-retained/cases/tungsten-r8-d2-split",
+        "validations/cora-retained/tensors.npz",
+        "{output}/measure",
+        "--request-base",
+        "48"
+      ]
+    }
+  ]
+}
