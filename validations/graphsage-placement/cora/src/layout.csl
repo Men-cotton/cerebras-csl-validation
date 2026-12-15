@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+// Seed-43 local dictionaries. Retain the original hub route and entry barrier.
+param C: u16;
+param R: u16;
+param L: u16;
+param FW: u16;
+param T: u16;
+param MX: u16;
+param MG: u16;
+param NRX: u16;
+param NTX: u16;
+const memcpy = @import_module("<memcpy/get_params>", .{.width=C,.height=R});
+layout {
+  @set_rectangle(C,R);
+  @comptime_assert(C == 16 and R == 32 and L == 6 and (T == 8 or T == 16));
+  for (@range(u16,C)) |x| {
+    for (@range(u16,R)) |y| {
+      @set_tile_code(x,y,"pe.csl",.{.memcpy_params=memcpy.get_params(x),.even_column=(x%2 == 0),
+        .west_edge=(x == 0),.east_edge=(x == C-1),.even_row=(y%2 == 0),
+        .north_edge=(y == 0),.south_edge=(y == R-1),
+        .hub_route=(if (x == 0 and y < 3) y+1 else 0),
+        .L=L,.FW=FW,.T=T,.MX=MX,.MG=MG,
+        .NRX=NRX,.NTX=NTX});
+    }
+  }
+  @export_name("x_ptr",[*]u16,true);
+  @export_name("x_col",[*]u16,true);
+  @export_name("x_val",[*]f32,true);
+  @export_name("paired0",[*]f32,true);
+  @export_name("paired1",[*]f32,true);
+  @export_name("b0",[*]f32,true);
+  @export_name("b1",[*]f32,true);
+  @export_name("split_info", [*]u16, true);
+  @export_name("split_words", [*]u32, true);
+  @export_name("edge_ptr", [*]u16, true);
+  @export_name("edge_src", [*]u16, true);
+  @export_name("edge_weight", [*]f32, true);
+  @export_name("tx_slot", [*]u16, true);
+  @export_name("routes", [*]u32, true);
+  @export_name("counts", [*]u16, true);
+  @export_name("traffic", [*]u32, true);
+  @export_name("slots",[*]u16,true);
+  @export_name("pre",[*]f32,true);
+  @export_name("hidden",[*]f32,true);
+  @export_name("logits",[*]f32,true);
+  @export_name("stats",[*]u32,true);
+  @export_name("clocks",[*]u16,true);
+  @export_name("f_run",fn()void);
+}

@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: Apache-2.0
+// Mesh barrier, MP transfer and normalization adapted from the validation
+// graphsage-native-hub-pair/cases/r32-dual-entry kernel at 0bb499ba.
+param memcpy_params;
+param even_column: bool;
+param west_edge: bool;
+param east_edge: bool;
+param even_row: bool;
+param north_edge: bool;
+param south_edge: bool;
+param PIPE: u16;
+param L: u16;
+param MX: u16;
+param MG: u16;
+param FW: u16;
+param NRX: u16;
+param NTX: u16;
+const sys = @import_module("<memcpy/memcpy>",memcpy_params);
+const timestamp = @import_module("<time>");
+const mp = @import_module("<message_passing>", .{
+  .bank_id=14,.input_queue_id=6,.output_queue_id=6
+});
+const exchange_task = @get_local_task_id(16);
+const tx_task = @get_local_task_id(17);
+const aggregate_task = @get_local_task_id(20);
+var xptr = @zeros([L+1]u16);
+var xcol = @zeros([MX]u16);
+var xval = @zeros([MX]f32);
+var w0 = @zeros([FW*32]f32);
+var w1 = @zeros([16*14]f32);
+var b0 = @zeros([16]f32);
+var b1 = @zeros([7]f32);
+var eptr = @zeros([L+1]u16);
+var src = @zeros([MG]u16);
+var inv = @zeros([L]f32);
+var tx_slot = @zeros([NTX]u16);
+var tx_hdr = @zeros([NTX]u32);
+var tx_tag = @zeros([NTX]u16);
+var flags = @zeros([3]u16); // sends, receives, occupied slots
+var chain = @zeros([2]u16); // slot zero has a predecessor, successor
+var pre = @zeros([L*16]f32);
+var hidden = @zeros([L*16]f32);
+var logits = @zeros([L*7]f32);
+var stats = @zeros([5]u32);
+var clocks = @zeros([9]u16);
+
+const H: u16 = 16;
+const O: u16 = 7;
+var pair = @zeros([L*32]f32);
+var panel = @zeros([(L+NRX)*H]f32);
+var packet = @zeros([NTX*18]u32);
+var header = @zeros([2]u32);
+var barrier_value = [1]f32{0.0};
+var norm_terms = @zeros([H]f32);
+var width: u16 = H;
+const pair_dsd = @get_dsd(mem1d_dsd,.{.tensor_access=|i|{L*32}->pair[i]});
+const lane_dsd = @get_dsd(mem1d_dsd,.{.tensor_access=|i|{H}->panel[i]});
+const header_dsd = @get_dsd(mem1d_dsd,.{.tensor_access=|i|{2}->header[i]});
+const packet_dsd = @get_dsd(mem1d_dsd,.{.tensor_access=|i|{NTX*18}->packet[i]});
+const rx = @get_dsd(fabin_dsd,.{.extent=2,.input_queue=mp.mp_input_queue,.simd_mode=.{.simd_off=true}});
+const tx = @get_dsd(fabout_dsd,.{.extent=1,.output_queue=mp.mp_output_queue,.simd_mode=.{.simd_off=true}});
+const west_in_color = if (even_column) @get_color(0) else @get_color(1);
+const west_out_color = if (even_column) @get_color(1) else @get_color(0);
+const east_in_color = if (even_column) @get_color(2) else @get_color(3);
+const east_out_color = if (even_column) @get_color(3) else @get_color(2);
+const w_in = @get_dsd(fabin_dsd,.{.extent=1,.input_queue=@get_input_queue(2)});
+const w_out = @get_dsd(fabout_dsd,.{.extent=1,.output_queue=@get_output_queue(2)});
+const e_in = @get_dsd(fabin_dsd,.{.extent=1,.input_queue=@get_input_queue(4)});
+const e_out = @get_dsd(fabout_dsd,.{.extent=1,.output_queue=@get_output_queue(4)});
+const token = @get_dsd(mem1d_dsd,.{.tensor_access=|i|{1}->barrier_value[i]});
+const north_in_color = if (even_row) @get_color(4) else @get_color(5);
+const north_out_color = if (even_row) @get_color(5) else @get_color(4);
+const release_color = @get_color(6);
+const n_in = @get_dsd(fabin_dsd,.{.extent=1,.input_queue=@get_input_queue(3)});
+const n_out = @get_dsd(fabout_dsd,.{.extent=1,.output_queue=@get_output_queue(3)});
+const release_in = @get_dsd(fabin_dsd,.{.extent=1,.input_queue=@get_input_queue(5)});
+const release_out = @get_dsd(fabout_dsd,.{.extent=1,.output_queue=@get_output_queue(5)});
+fn mesh_barrier() void {
+  // Row arrivals go west; row releases go east after column zero synchronizes.
+  if (!east_edge) { @mov32(token,w_in); }
+  if (!west_edge) { @mov32(w_out,token); }
+  else {
+    if (!south_edge) { @mov32(token,n_in); }
+    if (!north_edge) { @mov32(n_out,token); }
+  }
+  if (west_edge and north_edge) { @mov32(release_out,token); }
+  else { @mov32(token,release_in); }
+}
+
+fn vec(ptr: [*]f32) mem1d_dsd {
+  return @set_dsd_base_addr(@set_dsd_length(lane_dsd,width),ptr);
+}
+
+// PIPE=1 drains headers and payloads on UT5 even while a chain on UT4
+// waits for an adjacent PE. Width distinguishes generations unambiguously.
+// Each generation uses its own receive slots and completion counter.
+const header_task = @get_local_task_id(8);
+const payload_task = @get_local_task_id(9);
+const relay_task = @get_local_task_id(10);
+const dispatch_task = @get_local_task_id(11);
+const finish_task = @get_local_task_id(12);
+var late = @zeros([NRX*O]f32);
+var partial = @zeros([H]f32);
+var arrived_h: u16 = 0;
+var arrived_o: u16 = 0;
+var sent: bool = false;
+var waiting: bool = false;
+
+fn next_header() void {
+  @mov32(header_dsd,rx,.{.async=true,.ut_id=@get_ut_id(5),.activate=header_task});
+}
+
+task address() void {
+  const slot = @as(u16,header[1]);
+  const size = @as(u16,header[0] & 31)-1;
+  @assert(slot >= L and slot < L+NRX and (size == H or size == O));
+  const ptr = if (size == H) @ptrcast([*]f32,&panel[slot*H])
+              else @ptrcast([*]f32,&late[(slot-L)*O]);
+  const dst = @set_dsd_base_addr(@set_dsd_length(lane_dsd,size),ptr);
+  @mov32(dst,@set_dsd_length(rx,size),.{.async=true,.ut_id=@get_ut_id(5),.activate=payload_task});
+}
+
+fn advance() void {
+  const count = if (width == H) arrived_h else arrived_o;
+  if (waiting and sent and count == flags[1]) {
+    waiting = false;
+    if (chain[1] != 0) {
+      @mov32(vec(@ptrcast([*]f32,&partial)),@set_dsd_length(w_in,width),
+             .{.async=true,.ut_id=@get_ut_id(4),.activate=aggregate_task});
+    } else { @activate(aggregate_task); }
+  }
+}
+
+task arrived() void {
+  if ((header[0] & 31) == @as(u32,H+1)) { arrived_h += 1; }
+  else { arrived_o += 1; }
+  @assert(arrived_h <= flags[1] and arrived_o <= flags[1]);
+  stats[2] += 1;
+  stats[4] += (header[0] & 31)+1;
+  if (arrived_h + arrived_o < 2*flags[1]) { next_header(); }
+  advance();
+}
+
+fn f_run() void {
+  mp.init();
+  for (@range(u16,5)) |i| { stats[i] = 0; }
+  width = H;
+  timestamp.enable_tsc();
+  timestamp.get_timestamp(@ptrcast(*[3]u16,&clocks[6]));
+  mesh_barrier();
+  timestamp.get_timestamp(@ptrcast(*[3]u16,&clocks[0]));
+  @fmovs(pair_dsd,0.0);
+  const both = @set_dsd_length(pair_dsd,32);
+  for (@range(u16,flags[2])) |j| {
+    const target = @set_dsd_base_addr(both,@ptrcast([*]f32,&pair[j*32]));
+    var e = xptr[j];
+    while (e < xptr[j+1]) : (e += 1) {
+      const weight = @set_dsd_base_addr(both,@ptrcast([*]f32,&w0[xcol[e]*32]));
+      @fmacs(target,target,weight,xval[e]);
+    }
+  }
+  if (PIPE == 1) {
+    arrived_h = 0;
+    arrived_o = 0;
+    waiting = false;
+    if (flags[1] != 0) { next_header(); }
+  }
+  @activate(exchange_task);
+}
+
+// Ordinary MP traffic drains before entering a chain. After the first-layer
+// suffix reduction only the chain head computes the hidden state of this
+// hub. The seven projected neighbor lanes then travel east to all its copies.
+task exchange() void {
+  for (@range(u16,flags[2])) |j| {
+    const projection = vec(@ptrcast([*]f32,&pair[j*32]));
+    const local = vec(@ptrcast([*]f32,&panel[j*H]));
+    @fmovs(local,projection);
+  }
+  if (PIPE == 1) {
+    if (width == O and chain[0] != 0) {
+      @mov32(vec(@ptrcast([*]f32,&panel)),@set_dsd_length(e_in,O),
+             .{.async=true,.ut_id=@get_ut_id(4),.activate=relay_task});
+    } else { @activate(relay_task); }
+    return;
+  }
+  if (width == O) {
+    if (chain[0] != 0) { @mov32(vec(@ptrcast([*]f32,&panel)),@set_dsd_length(e_in,O)); }
+    if (chain[1] != 0) { @mov32(@set_dsd_length(e_out,O),vec(@ptrcast([*]f32,&panel))); }
+  }
+  dispatch();
+}
+
+task relay() void {
+  if (width == O and chain[1] != 0) {
+    @mov32(@set_dsd_length(e_out,O),vec(@ptrcast([*]f32,&panel)),
+           .{.async=true,.ut_id=@get_ut_id(4),.activate=dispatch_task});
+  } else { @activate(dispatch_task); }
+}
+
+task issue() void { dispatch(); }
+
+fn dispatch() void {
+  for (@range(u16,flags[0])) |i| {
+    const base = i*(width+2);
+    packet[base] = tx_hdr[i] | @as(u32,width+1);
+    packet[base+1] = @as(u32,tx_tag[i]);
+    const from = vec(@ptrcast([*]f32,&panel[tx_slot[i]*H]));
+    const to = vec(@ptrcast([*]f32,&packet[base+2]));
+    @fmovs(to,from);
+  }
+  if (PIPE == 0 and width == O) { mesh_barrier(); }
+  if (flags[0] != 0) {
+    const words = flags[0]*(width+2);
+    @mov32(@set_dsd_length(tx,words),@set_dsd_length(packet_dsd,words),
+           .{.async=true,.ut_id=@get_ut_id(4),.activate=tx_task});
+    stats[1] += @as(u32,flags[0]);
+    stats[3] += @as(u32,words);
+  }
+  if (PIPE == 1) {
+    sent = flags[0] == 0;
+    waiting = true;
+    advance();
+    return;
+  }
+  for (@range(u16,flags[1])) |i| {
+    @mov32(header_dsd,rx);
+    const slot = @as(u16,header[1]);
+    @assert(slot >= L and slot < L+NRX and (header[0] & 31) == @as(u32,width+1));
+    const target = vec(@ptrcast([*]f32,&panel[slot*H]));
+    @mov32(target,@set_dsd_length(rx,width));
+  }
+  stats[2] += @as(u32,flags[1]);
+  stats[4] += @as(u32,flags[1]*(width+2));
+  if (flags[0] == 0) { @activate(aggregate_task); }
+}
+task transmitted() void {
+  if (PIPE == 1) { sent = true; advance(); }
+  else { @activate(aggregate_task); }
+}
+
+fn fold_norm(add: bool) f32 {
+  var n: u16 = H;
+  while (n > 1) {
+    const upper = (n+1)/2;
+    const half = @set_dsd_length(lane_dsd,n/2);
+    const low = @set_dsd_base_addr(half,@ptrcast([*]f32,&norm_terms[0]));
+    const high = @set_dsd_base_addr(half,@ptrcast([*]f32,&norm_terms[upper]));
+    if (add) { @fadds(low,low,high); }
+    else { @fmaxs(low,low,high); }
+    n = upper;
+  }
+  return norm_terms[0];
+}
+
+task aggregate() void {
+  if (PIPE == 1 and width == O) {
+    for (@range(u16,flags[1])) |i| {
+      const from = vec(@ptrcast([*]f32,&late[i*O]));
+      const to = vec(@ptrcast([*]f32,&panel[(L+i)*H]));
+      @fmovs(to,from);
+    }
+  }
+  for (@range(u16,flags[2])) |j| {
+    const target = if (width == H) @ptrcast([*]f32,&pre[j*H])
+                   else @ptrcast([*]f32,&logits[j*O]);
+    const output = vec(target);
+    @fmovs(output,0.0);
+    var e = eptr[j];
+    while (e < eptr[j+1]) : (e += 1) {
+      const neighbor = vec(@ptrcast([*]f32,&panel[src[e]*H]));
+      @fadds(output,output,neighbor);
+    }
+    if (j == 0 and chain[1] != 0) {
+      const right = vec(@ptrcast([*]f32,&partial));
+      if (PIPE == 0) { @mov32(right,@set_dsd_length(w_in,width)); }
+      @fadds(output,output,right);
+    }
+    if (j == 0 and chain[0] != 0) {
+      if (PIPE == 0) { @mov32(@set_dsd_length(w_out,width),output); }
+    } else {
+      const self = vec(@ptrcast([*]f32,&pair[j*32+width]));
+      const bias = if (width == H) @ptrcast([*]f32,&b0) else @ptrcast([*]f32,&b1);
+      const bias_vector = vec(bias);
+      @fmuls(output,output,inv[j]);
+      @fadds(output,self,output);
+      @fadds(output,output,bias_vector);
+    }
+  }
+  if (PIPE == 1 and chain[0] != 0) {
+    const suffix = if (width == H) @ptrcast([*]f32,&pre) else @ptrcast([*]f32,&logits);
+    @mov32(@set_dsd_length(w_out,width),vec(suffix),
+           .{.async=true,.ut_id=@get_ut_id(4),.activate=finish_task});
+  } else { finish_layer(); }
+}
+
+task drained() void { finish_layer(); }
+
+fn finish_layer() void {
+  if (width == O) {
+    timestamp.get_timestamp(@ptrcast(*[3]u16,&clocks[3]));
+    timestamp.disable_tsc();
+    stats[0] = 0x600D;
+    sys.unblock_cmd_stream();
+    return;
+  }
+  @fmovs(pair_dsd,0.0);
+  const both = @set_dsd_length(pair_dsd,14);
+  for (@range(u16,flags[2])) |j| {
+    if (j != 0 or chain[0] == 0) {
+      const before = vec(@ptrcast([*]f32,&pre[j*H]));
+      const after = vec(@ptrcast([*]f32,&hidden[j*H]));
+      const terms = vec(@ptrcast([*]f32,&norm_terms));
+      @fmaxs(after,before,0.0);
+      @fmovs(terms,after);
+      const scale = fold_norm(false);
+      if (scale > 0.0) {
+        if (scale < 1.0e-12 or scale > 1.0e12) {
+          for (@range(u16,H)) |h| { hidden[j*H+h] /= scale; }
+        }
+        @fmuls(terms,after,after);
+        const squares = fold_norm(true);
+        var inv_norm = @bitcast(f32,@as(u32,0x5f3759df)-(@bitcast(u32,squares) >> 1));
+        for (@range(u16,3)) |iteration| {
+          inv_norm = inv_norm*(@as(f32,1.5)-((@as(f32,0.5)*squares)*inv_norm)*inv_norm);
+        }
+        @fmuls(after,after,inv_norm);
+        const target = @set_dsd_base_addr(both,@ptrcast([*]f32,&pair[j*32]));
+        for (@range(u16,H)) |h| {
+          const value = hidden[j*H+h];
+          if (value != 0.0) {
+            const weight = @set_dsd_base_addr(both,@ptrcast([*]f32,&w1[h*14]));
+            @fmacs(target,target,weight,value);
+          }
+        }
+      }
+    }
+  }
+  width = O;
+  @activate(exchange_task);
+}
+var ptr_xptr: [*]u16 = &xptr;
+var ptr_xcol: [*]u16 = &xcol;
+var ptr_xval: [*]f32 = &xval;
+var ptr_w0: [*]f32 = &w0;
+var ptr_w1: [*]f32 = &w1;
+var ptr_b0: [*]f32 = &b0;
+var ptr_b1: [*]f32 = &b1;
+var ptr_eptr: [*]u16 = &eptr;
+var ptr_src: [*]u16 = &src;
+var ptr_inv: [*]f32 = &inv;
+var ptr_tx_slot: [*]u16 = &tx_slot;
+var ptr_tx_hdr: [*]u32 = &tx_hdr;
+var ptr_tx_tag: [*]u16 = &tx_tag;
+var ptr_flags: [*]u16 = &flags;
+var ptr_chain: [*]u16 = &chain;
+var ptr_pre: [*]f32 = &pre;
+var ptr_hidden: [*]f32 = &hidden;
+var ptr_logits: [*]f32 = &logits;
+var ptr_stats: [*]u32 = &stats;
+var ptr_clocks: [*]u16 = &clocks;
+comptime {
+  @initialize_queue(@get_input_queue(2),.{.color=west_in_color});
+  @initialize_queue(@get_output_queue(2),.{.color=west_out_color});
+  @initialize_queue(@get_input_queue(4),.{.color=east_in_color});
+  @initialize_queue(@get_output_queue(4),.{.color=east_out_color});
+  @set_local_color_config(west_in_color,.{.routes=.{.rx=.{EAST},.tx=.{RAMP}}});
+  @set_local_color_config(west_out_color,.{.routes=.{.rx=.{RAMP},.tx=.{WEST}}});
+  @set_local_color_config(east_in_color,.{.routes=.{.rx=.{WEST},.tx=.{RAMP}}});
+  @set_local_color_config(east_out_color,.{.routes=.{.rx=.{RAMP},.tx=.{EAST}}});
+
+  @initialize_queue(@get_input_queue(3),.{.color=north_in_color});
+  @initialize_queue(@get_output_queue(3),.{.color=north_out_color});
+  @initialize_queue(@get_input_queue(5),.{.color=release_color});
+  @initialize_queue(@get_output_queue(5),.{.color=release_color});
+
+  if (west_edge) {
+    if (!south_edge) { @set_local_color_config(north_in_color,.{.routes=.{.rx=.{SOUTH},.tx=.{RAMP}}}); }
+    if (!north_edge) { @set_local_color_config(north_out_color,.{.routes=.{.rx=.{RAMP},.tx=.{NORTH}}}); }
+    if (north_edge) {
+      @set_local_color_config(release_color,.{.routes=.{.rx=.{RAMP},.tx=.{EAST,SOUTH}}});
+    } else if (south_edge) {
+      @set_local_color_config(release_color,.{.routes=.{.rx=.{NORTH},.tx=.{RAMP,EAST}}});
+    } else {
+      @set_local_color_config(release_color,.{.routes=.{.rx=.{NORTH},.tx=.{RAMP,EAST,SOUTH}}});
+    }
+  } else if (east_edge) {
+    @set_local_color_config(release_color,.{.routes=.{.rx=.{WEST},.tx=.{RAMP}}});
+  } else {
+    @set_local_color_config(release_color,.{.routes=.{.rx=.{WEST},.tx=.{RAMP,EAST}}});
+  }
+
+  if (PIPE == 1) {
+    @bind_local_task(address, header_task);
+    @bind_local_task(arrived, payload_task);
+    @bind_local_task(relay, relay_task);
+    @bind_local_task(issue, dispatch_task);
+    @bind_local_task(drained, finish_task);
+  }
+  @bind_local_task(exchange, exchange_task);
+  @bind_local_task(transmitted, tx_task);
+  @bind_local_task(aggregate, aggregate_task);
+
+
+  @export_symbol(ptr_xptr,"xptr");
+  @export_symbol(ptr_xcol,"xcol");
+  @export_symbol(ptr_xval,"xval");
+  @export_symbol(ptr_w0,"w0");
+  @export_symbol(ptr_w1,"w1");
+  @export_symbol(ptr_b0,"b0");
+  @export_symbol(ptr_b1,"b1");
+  @export_symbol(ptr_eptr,"eptr");
+  @export_symbol(ptr_src,"src");
+  @export_symbol(ptr_inv,"inv");
+  @export_symbol(ptr_tx_slot,"tx_slot");
+  @export_symbol(ptr_tx_hdr,"tx_hdr");
+  @export_symbol(ptr_tx_tag,"tx_tag");
+  @export_symbol(ptr_flags,"flags");
+  @export_symbol(ptr_chain,"chain");
+  @export_symbol(ptr_pre,"pre");
+  @export_symbol(ptr_hidden,"hidden");
+  @export_symbol(ptr_logits,"logits");
+  @export_symbol(ptr_stats,"stats");
+  @export_symbol(ptr_clocks,"clocks");
+  @export_symbol(f_run);
+}

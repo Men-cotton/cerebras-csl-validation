@@ -6,7 +6,6 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
-import tempfile
 
 import numpy as np
 
@@ -47,6 +46,8 @@ def case(name):
              "--width-west-buf=0", "--width-east-buf=0"]
     src = base / "src"
     files = [PORTABLE, HERE / "admit.py", *sorted(base.glob("*.py"))]
+    if record["family"] == "cut":
+        files.append(base / "seed7.npz")
     fixture = WINDOW if record["family"] == "products" else CORA
     files += [fixture]
     identity = {p.name: sha(p) for p in [*files, *sorted(src.glob("*.csl")), Path(__file__)]}
@@ -112,21 +113,24 @@ def replay(out, spec, files, archive):
     return report
 
 
-def payload(spec, files, temp):
+def payload(spec, files, out, create):
     if spec["name"] not in ("a", "b"):
         return files
     # Keep the checkpoint in the frozen clone. The appliance needs just the
     # remapped ABI and its reference for this tile width.
-    subprocess.run([sys.executable, "-B", str(HERE / "cora/localize.py"),
-                    str(HERE.parents[1]), str(temp), spec["worker"][2]],
-                   check=True, timeout=120, stdout=sys.stderr)
-    require((temp / "params").read_text() == spec["flags"][3].split("=")[1], "case extents")
-    return [*files[:-1], temp / "refs.npz", temp / "inputs.npz"]
+    # Retain exact submitted NPZ files. Another BLAS or compressor can give
+    # different byte streams on replay.
+    folder = out / "placement"
+    if create:
+        subprocess.run([sys.executable, "-B", str(HERE / "cora/localize.py"),
+                        str(HERE.parents[1]), str(folder), spec["worker"][2]],
+                       check=True, timeout=120, stdout=sys.stderr)
+    require((folder / "params").read_text() == spec["flags"][3].split("=")[1], "case extents")
+    return [*files[:-1], folder / "refs.npz", folder / "inputs.npz"]
 
 
 def run_one(out, spec, files, archive):
     from cerebras.sdk.client import SdkLauncher
-    out.mkdir(parents=True, exist_ok=False)
     state = dict(spec=spec, archive=sha(archive), downloads={}, status="pending")
     save(out / "collection.json", state)
     cmd = shlex.join(["timeout", "--signal=INT", "--kill-after=15s", "3600s",
@@ -169,9 +173,8 @@ if __name__ == "__main__":
         compile_one(spec, src, out)
     else:
         archive = verify(args.build.resolve(), spec)
-        with tempfile.TemporaryDirectory() as tmp:
-            staged = payload(spec, files, Path(tmp))
-            if args.action == "run":
-                run_one(out, spec, staged, archive)
-            else:
-                print(json.dumps(replay(out, spec, staged, archive)))
+        if args.action == "run":
+            out.mkdir(parents=True, exist_ok=False)
+            run_one(out, spec, payload(spec, files, out, True), archive)
+        else:
+            print(json.dumps(replay(out, spec, payload(spec, files, out, False), archive)))

@@ -25,3 +25,22 @@ uv run --locked --group dev -m csl_validation check --family graphsage-placement
 uv run --locked --group dev python validations/graphsage-placement/launch.py replay "$CASE" \
     --release "$PIN" --build "$RESULT/compile/build.json" --out "$RESULT/run"
 ```
+
+For Cora the full checkpoint and node map are the ones used by the 512 PE
+row-order control. Cases a and b preserve seed 43 and the 105-edge helper.
+They replace the row collective with per-owner sparse dictionaries. A sends
+8, 8 and 8 lanes. B sends 16 and 7. Each takes three original, half,
+restored blocks. The first projection also changes vector width and how
+often it traverses the sparse inputs. The readback checks every layer,
+traffic, zero collective counts, split volume and predicted class.
+
+The cut planner assigns at most 12 neighbors per copy. Copies occupy
+contiguous horizontal chains. Cases p512 and p256 have an internal barrier.
+Case d512 uses distinct receive counters, buffers and asynchronous dispatch
+for the two generations. Each cut case runs three blocks of original,
+half and independently rescaled nonzero values. Compare the original and
+half samples with the earlier arms, and use the third input to check support
+reuse. The planner reuses the supplied seed 7 layouts with compacted local slots.
+No cycle result here measures training, host service for Cora, or a full
+products graph. The primary Cora endpoint is the maximum PE interval from
+entry-barrier release to completion. A new image uses a separate runtime.

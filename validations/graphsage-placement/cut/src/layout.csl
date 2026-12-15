@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+param PIPE: u16 = 0;
+param C: u16;
+param R: u16;
+param L: u16;
+param NTX: u16;
+param NRX: u16;
+param FW: u16;
+param MX: u16;
+param MG: u16;
+const memcpy = @import_module("<memcpy/get_params>", .{.width=C,.height=R});
+layout {
+  @set_rectangle(C,R);
+  @comptime_assert(C >= 2 and R >= 2 and PIPE <= 1);
+  for (@range(u16,C)) |x| {
+    for (@range(u16,R)) |y| {
+      @set_tile_code(x,y,"pe.csl",.{
+        .memcpy_params=memcpy.get_params(x),.even_column=(x%2 == 0),
+        .west_edge=(x == 0),.east_edge=(x == C-1),.even_row=(y%2 == 0),
+        .north_edge=(y == 0),.south_edge=(y == R-1),
+        .PIPE=PIPE,.L=L,.FW=FW,.MX=MX,.MG=MG,.NRX=NRX,.NTX=NTX});
+    }
+  }
+  @export_name("xptr",[*]u16,true);
+  @export_name("xcol",[*]u16,true);
+  @export_name("xval",[*]f32,true);
+  @export_name("w0",[*]f32,true);
+  @export_name("w1",[*]f32,true);
+  @export_name("b0",[*]f32,true);
+  @export_name("b1",[*]f32,true);
+  @export_name("eptr",[*]u16,true);
+  @export_name("src",[*]u16,true);
+  @export_name("inv",[*]f32,true);
+  @export_name("tx_slot",[*]u16,true);
+  @export_name("tx_hdr",[*]u32,true);
+  @export_name("tx_tag",[*]u16,true);
+  @export_name("flags",[*]u16,true);
+  @export_name("chain",[*]u16,true);
+  @export_name("pre",[*]f32,true);
+  @export_name("hidden",[*]f32,true);
+  @export_name("logits",[*]f32,true);
+  @export_name("stats",[*]u32,true);
+  @export_name("clocks",[*]u16,true);
+  @export_name("f_run",fn()void);
+}

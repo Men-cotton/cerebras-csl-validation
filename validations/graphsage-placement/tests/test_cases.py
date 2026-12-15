@@ -45,3 +45,17 @@ class TestCases(unittest.TestCase):
                 subprocess.run([sys.executable,'-B',*args],cwd=src.parent,check=True,timeout=120)
                 if record['family'] != 'products':
                     self.assertEqual((Path(tmp)/'params').read_text(),record['params'].split(',PIPE:')[0])
+
+    def test_staged_local_inputs(self):
+        for name in ('a', 'b'):
+            spec, _, files = launch.case(name)
+            with tempfile.TemporaryDirectory() as path:
+                out = Path(path)
+                staged = launch.payload(spec, files, out, True)
+                self.assertEqual(staged, launch.payload(spec, files, out, False))
+                self.assertTrue(all(p.is_file() for p in staged))
+                self.assertEqual(staged[-1].name, 'inputs.npz')
+                self.assertEqual(staged[-2].name, 'refs.npz')
+                (out/'placement/params').write_text('other')
+                with self.assertRaises(ValueError):
+                    launch.payload(spec, files, out, False)

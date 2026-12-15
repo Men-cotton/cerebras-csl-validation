@@ -7,5 +7,60 @@
       "--repeats",
       "4"
     ]
+  },
+  "p512": {
+    "family": "cut",
+    "params": "C:16,R:32,L:6,NTX:19,NRX:17,FW:99,MX:119,MG:30,PIPE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "512",
+      "--frames",
+      "9"
+    ]
+  },
+  "p256": {
+    "family": "cut",
+    "params": "C:16,R:16,L:12,NTX:28,NRX:28,FW:167,MX:226,MG:54,PIPE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "256",
+      "--frames",
+      "9"
+    ]
+  },
+  "d512": {
+    "family": "cut",
+    "params": "C:16,R:32,L:6,NTX:19,NRX:17,FW:99,MX:119,MG:30,PIPE:1",
+    "worker": [
+      "run.py",
+      "--pes",
+      "512",
+      "--frames",
+      "9"
+    ]
+  },
+  "a": {
+    "family": "cora",
+    "params": "C:16,R:32,L:6,T:8,FW:116,MX:137,MG:131,NRX:111,NTX:92",
+    "worker": [
+      "worker.py",
+      "--tile",
+      "8",
+      "--frames",
+      "9"
+    ]
+  },
+  "b": {
+    "family": "cora",
+    "params": "C:16,R:32,L:6,T:16,FW:116,MX:137,MG:131,NRX:111,NTX:92",
+    "worker": [
+      "worker.py",
+      "--tile",
+      "16",
+      "--frames",
+      "9"
+    ]
   }
 }
