@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-products-source32-fifo4-20261215-r001",
+  "description": "One CS-3 compile and one loaded GraphSAGE products-source32-fifo4 inference session with FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "compile",
+        "prod4",
+        "--release",
+        "0b5a9818940079cac44b363aa4d7d80268d397729b25066ed00554e3f07c7960",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "run",
+        "prod4",
+        "--release",
+        "0b5a9818940079cac44b363aa4d7d80268d397729b25066ed00554e3f07c7960",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
