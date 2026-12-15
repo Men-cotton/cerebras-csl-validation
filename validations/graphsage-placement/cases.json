@@ -62,5 +62,14 @@
       "--frames",
       "9"
     ]
+  },
+  "prod4": {
+    "family": "products",
+    "params": "P:32,DEPTH:4",
+    "worker": [
+      "worker.py",
+      "--repeats",
+      "4"
+    ]
   }
 }

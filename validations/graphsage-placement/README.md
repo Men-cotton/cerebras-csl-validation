@@ -44,3 +44,7 @@ reuse. The planner reuses the supplied seed 7 layouts with compacted local slots
 No cycle result here measures training, host service for Cora, or a full
 products graph. The primary Cora endpoint is the maximum PE interval from
 entry-barrier release to completion. A new image uses a separate runtime.
+
+For products prod4, a 64-word input FIFO and a loopback route decouple
+arriving sums from the row loop. Compare the complete path with direct
+reception. The route, queues and microthread scheduling also differ.

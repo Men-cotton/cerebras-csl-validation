@@ -32,6 +32,10 @@ const block_dsd = @get_dsd(mem1d_dsd, .{.base_address=&sums, .extent=M*F});
 const qvec = @get_dsd(mem1d_dsd, .{.base_address=&weights, .extent=Q});
 const partial_in = @get_dsd(fabin_dsd, .{.extent=F, .input_queue=@get_input_queue(2)});
 const partial_out = @get_dsd(fabout_dsd, .{.extent=F, .output_queue=@get_output_queue(2)});
+// Follow pipeline-02-fifo. UT2 fills the FIFO and UT4 drains it into the
+// local router. A row consumes exactly F words of the loopback stream.
+const loop_out = @get_dsd(fabout_dsd, .{.extent=M*F, .output_queue=@get_output_queue(4)});
+const loop_in = @get_dsd(fabin_dsd, .{.extent=F, .input_queue=@get_input_queue(4)});
 const result_in = @get_dsd(fabin_dsd, .{.extent=M*F, .input_queue=@get_input_queue(3)});
 const result_out = @get_dsd(fabout_dsd, .{.extent=M*F, .output_queue=@get_output_queue(3)});
 const dst = @get_dsr(dsr_dest, 1);
@@ -52,6 +56,7 @@ fn aggregate() void {
   for (@range(u16, 2)) |batch| {
     if (X > 0 and DEPTH > 0) {
       @mov32(incoming, @set_dsd_length(partial_in, M*F), .{.async=true, .ut_id=@get_ut_id(2)});
+      @mov32(loop_out, incoming, .{.async=true, .ut_id=@get_ut_id(4)});
     }
     for (@range(u16, M)) |row| {
       const address = @ptrcast(Addr, &sums[row*F]);
@@ -61,7 +66,7 @@ fn aggregate() void {
       } else if (DEPTH == 0) {
         @mov32(acc, partial_in);
       } else {
-        @mov32(acc, incoming);
+        @mov32(acc, loop_in);
       }
       @set_dsr_base_addr(dst, address);
       @set_dsr_base_addr(src0, address);
@@ -130,6 +135,12 @@ comptime {
   const east_out = if (X % 2 == 0) @get_color(0) else @get_color(1);
   const west = @get_color(2);
   if (X > 0) {
+    if (DEPTH > 0) {
+      const loop = @get_color(3);
+      @initialize_queue(@get_input_queue(4), .{.color=loop});
+      @initialize_queue(@get_output_queue(4), .{.color=loop});
+      @set_local_color_config(loop, .{.routes=.{.rx=.{RAMP}, .tx=.{RAMP}}});
+    }
     @initialize_queue(@get_input_queue(2), .{.color=east_in});
     @set_local_color_config(east_in, .{.routes=.{.rx=.{WEST}, .tx=.{RAMP}}});
   }
