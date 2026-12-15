@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-products-source32-direct-20261215-r001",
+  "description": "One CS-3 compile and one loaded GraphSAGE products-source32-direct inference session with FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "compile",
+        "prod0",
+        "--release",
+        "3763bcda5560040d269a39d6190cfd5340f7c4f5bd495ec7d4922692de3f97d9",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "run",
+        "prod0",
+        "--release",
+        "3763bcda5560040d269a39d6190cfd5340f7c4f5bd495ec7d4922692de3f97d9",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
