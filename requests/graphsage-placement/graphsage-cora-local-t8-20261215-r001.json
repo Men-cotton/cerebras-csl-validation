@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-cora-local-t8-20261215-r001",
+  "description": "One CS-3 compile and one loaded GraphSAGE cora-local-t8 inference session with FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "compile",
+        "a",
+        "--release",
+        "a1820333d2661c18537a77fa0126b2d60ce7827761256f6e3ba02c1f4cb307c9",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/launch.py",
+      "args": [
+        "run",
+        "a",
+        "--release",
+        "a1820333d2661c18537a77fa0126b2d60ce7827761256f6e3ba02c1f4cb307c9",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
