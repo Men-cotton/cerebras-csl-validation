@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-cora-tree-arrival3072-20261218-r001",
+  "description": "One CS-3 compile and loaded two-layer GraphSAGE session for cora-tree-arrival3072 with full FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "compile",
+        "t3072",
+        "--release",
+        "d0cb1caf602cbeefee065149c73461d0e9bd951be4aff1d84567a389c9a196af",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "run",
+        "t3072",
+        "--release",
+        "d0cb1caf602cbeefee065149c73461d0e9bd951be4aff1d84567a389c9a196af",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
