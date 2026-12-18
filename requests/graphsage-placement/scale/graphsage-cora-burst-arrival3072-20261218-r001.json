@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-cora-burst-arrival3072-20261218-r001",
+  "description": "One CS-3 compile and loaded two-layer GraphSAGE session for cora-burst-arrival3072 with full FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "compile",
+        "r3072",
+        "--release",
+        "75ab5f91ff9e832293d1fa81ecc1e3cb03306f8f990b9058acdc23eb53f2465d",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "run",
+        "r3072",
+        "--release",
+        "75ab5f91ff9e832293d1fa81ecc1e3cb03306f8f990b9058acdc23eb53f2465d",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
