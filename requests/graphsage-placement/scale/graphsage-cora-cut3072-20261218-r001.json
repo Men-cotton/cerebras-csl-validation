@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-cora-cut3072-20261218-r001",
+  "description": "One CS-3 compile and loaded two-layer GraphSAGE session for cora-cut3072 with full FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "compile",
+        "p3072",
+        "--release",
+        "1d52ce566cd2d68e367e69253dfebe263eb61f99057cc40c40f845a71258dffb",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "run",
+        "p3072",
+        "--release",
+        "1d52ce566cd2d68e367e69253dfebe263eb61f99057cc40c40f845a71258dffb",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
