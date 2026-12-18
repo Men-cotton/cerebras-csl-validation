@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-cora-stream3072-20261218-r001",
+  "description": "One CS-3 compile and loaded two-layer GraphSAGE session for cora-stream3072 with full FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "compile",
+        "s3072",
+        "--release",
+        "bf844e67b7ac91e034d2c991cffa27a381416a984c463d1065be771093a2ed31",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "run",
+        "s3072",
+        "--release",
+        "bf844e67b7ac91e034d2c991cffa27a381416a984c463d1065be771093a2ed31",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
