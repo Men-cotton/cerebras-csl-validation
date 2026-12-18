@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "graphsage-arxiv-resident512-20261218-r001",
+  "description": "One CS-3 compile and loaded two-layer GraphSAGE session for arxiv-resident512 with full FP64 replay.",
+  "steps": [
+    {
+      "kind": "appliance",
+      "name": "compile",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "compile",
+        "a512",
+        "--release",
+        "765a6c912eafeff830c3c89383063350d9222e386ed46fc44297baee5150e841",
+        "--out",
+        "{output}/compile"
+      ]
+    },
+    {
+      "kind": "appliance",
+      "name": "run",
+      "script": "validations/graphsage-placement/scale_launch.py",
+      "args": [
+        "run",
+        "a512",
+        "--release",
+        "765a6c912eafeff830c3c89383063350d9222e386ed46fc44297baee5150e841",
+        "--out",
+        "{output}/run",
+        "--build",
+        "{output}/compile/build.json"
+      ]
+    }
+  ]
+}
