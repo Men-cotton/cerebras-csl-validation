@@ -1,0 +1,95 @@
+{
+  "p1024": {
+    "family": "baseline",
+    "params": "C:32,R:32,L:3,NTX:12,NRX:13,FW:61,MX:66,MG:15,PIPE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "1024",
+      "--frames",
+      "9"
+    ]
+  },
+  "p3072": {
+    "family": "baseline",
+    "params": "C:64,R:48,L:1,NTX:12,NRX:12,FW:30,MX:30,MG:12,PIPE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "3072",
+      "--frames",
+      "9"
+    ]
+  },
+  "b3072": {
+    "family": "burst",
+    "params": "C:64,R:48,L:1,NTX:12,NRX:12,FW:30,MX:30,MG:12,MODE:1,TREE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "3072",
+      "--frames",
+      "9",
+      "--mode",
+      "1"
+    ]
+  },
+  "r3072": {
+    "family": "burst",
+    "params": "C:64,R:48,L:1,NTX:12,NRX:12,FW:30,MX:30,MG:12,MODE:2,TREE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "3072",
+      "--frames",
+      "9",
+      "--mode",
+      "2"
+    ]
+  },
+  "t3072": {
+    "family": "burst",
+    "params": "C:64,R:48,L:1,NTX:12,NRX:12,FW:30,MX:30,MG:12,MODE:2,TREE:1",
+    "worker": [
+      "run.py",
+      "--pes",
+      "3072",
+      "--frames",
+      "9",
+      "--mode",
+      "2",
+      "--tree"
+    ]
+  },
+  "s3072": {
+    "family": "burst",
+    "params": "C:64,R:48,L:1,NTX:12,NRX:12,FW:30,MX:30,MG:12,MODE:3,TREE:0",
+    "worker": [
+      "run.py",
+      "--pes",
+      "3072",
+      "--frames",
+      "9",
+      "--mode",
+      "3"
+    ]
+  },
+  "a256": {
+    "family": "arxiv",
+    "params": "C:256,R:256,L:3,NTX:48,NRX:48,MG:48",
+    "worker": [
+      "dense.py",
+      "--width",
+      "256"
+    ]
+  },
+  "a512": {
+    "family": "arxiv",
+    "params": "C:512,R:512,L:1,NTX:18,NRX:18,MG:18",
+    "worker": [
+      "dense.py",
+      "--width",
+      "512"
+    ]
+  }
+}
